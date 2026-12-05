@@ -15,7 +15,7 @@ jobs:
           kernel-url: https://github.com/realme-mediatek-dev/android_kernel_realme_mt6765.git
           
           # Branch dari source kernel Anda (misal: main, master, atau android-r)
-          kernel-branch: master
+          kernel-branch: android-11.0
           
           # Nama file defconfig untuk target perangkat (cek folder arch/arm64/configs)
           config: karashi_defconfig
@@ -34,7 +34,7 @@ jobs:
           aosp-clang-version: r383902
           
           # Aktifkan python 2.7 jika script build lama membutuhkannya
-          python-2.7: true
+          #python-2.7: true
           
           # Otomatis membuat Flashable Zip menggunakan AnyKernel3 setelah kompilasi selesai
           anykernel3: true

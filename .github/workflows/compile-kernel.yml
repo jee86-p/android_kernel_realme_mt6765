@@ -8,32 +8,39 @@ jobs:
     name: Build Kernel Realme C12
     runs-on: ubuntu-22.04
     steps:
-      # Langkah 1: Melakukan git clone secara manual & aman ke folder lokal 'kernel_source'
+      # Langkah 1: Clone source kernel asli ke folder sementara
       - name: Ambil Source Kernel Realme
         uses: actions/checkout@v4
         with:
           repository: realme-mediatek-dev/android_kernel_realme_mt6765
           ref: android-11.0
-          path: kernel_source
+          path: tempat_kernel
           submodules: recursive
 
-      # Langkah 2: Menjalankan kompilasi menggunakan source lokal yang sudah di-clone
+      # Langkah 2: Pindahkan ke struktur folder yang diekspektasikan oleh Action (android-kernel)
+      - name: Persiapkan Struktur Folder lokal
+        run: |
+          mkdir -p android-kernel
+          mv tempat_kernel android-kernel/kernel
+
+      # Langkah 3: Jalankan kompilasi dengan memanipulasi input wajib
       - name: Kompilasi Menggunakan Kernel Build Action
         uses: dabao1955/kernel_build_action@main
         with:
-          # Memberitahu action untuk menggunakan folder lokal, bukan mengunduh ulang
-          kernel-dir: kernel_source
+          # Diisi agar validasi lolos, namun folder aslinya sudah kita sediakan secara lokal
+          kernel-url: https://github.com
+          kernel-branch: android-11.0
           
-          # Parameter konfigurasi defconfig perangkat
+          # Target konfigurasi Realme C12
           config: karashi_defconfig
           arch: arm64
           
-          # Menggunakan Toolchain standar AOSP Clang & GCC
+          # Toolchain AOSP
           aosp-gcc: true
           aosp-clang: true
           android-version: 12
           aosp-clang-version: r383902
           
-          # Output kemasan flashable zip
+          # Hasil Output
           anykernel3: true
           extra-make-args: KCFLAGS="-w"

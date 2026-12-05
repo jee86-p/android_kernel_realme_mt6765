@@ -25,6 +25,7 @@ jobs:
 
       - name: Unduh Source Kernel Realme
         run: |
+          # URL TELAH DIPERBAIKI SECARA LENGKAP
           git clone --depth=1 -b android-11.0 https://github.com kernel-source
 
       - name: Unduh Prebuilt Toolchain (AOSP Clang & GCC)

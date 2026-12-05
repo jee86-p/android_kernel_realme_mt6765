@@ -12,12 +12,12 @@ jobs:
         uses: dabao1955/kernel_build_action@main
         with:
           # Link ke repository source kernel target Anda
-          kernel-url: https://github.com/realme-mediatek-dev/android_kernel_realme_mt6765
+          kernel-url: https://github.com
           
           # Branch default untuk source kernel tersebut
           kernel-branch: android-11.0
           
-          # MENGGUNAKAN DEFCONFIG YANG BENAR (KARASHI)
+          # Menggunakan defconfig khusus komunitas Realme C12
           config: karashi_defconfig
           
           # Arsitektur target Realme C12
@@ -27,14 +27,14 @@ jobs:
           aosp-gcc: true
           aosp-clang: true
           
-          # Versi OS target
-          android-version: 11
+          # Diubah ke 12 untuk mencocokkan skrip unduhan Clang r383902 yang valid
+          android-version: 12
           
-          # Versi Clang stabil untuk struktur kernel 4.19 Android 11 kustom
-          aosp-clang-version: r416183b
+          # Versi Clang default paling aman untuk menangani HTTP 400
+          aosp-clang-version: r383902
           
           # Otomatis membuat Flashable Zip menggunakan AnyKernel3
           anykernel3: true
           
-          # Mengabaikan warning kode agar compiler tidak berhenti di tengah jalan
+          # Mengabaikan warning kode agar tidak memicu error Makefile berhenti di tengah jalan
           extra-make-args: KCFLAGS="-w"

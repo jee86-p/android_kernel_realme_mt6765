@@ -44,6 +44,9 @@ jobs:
           export KBUILD_BUILD_HOST="enfield"
           export PATH="$PWD/toolchains/clang/bin:$PWD/toolchains/gcc64/bin:$PWD/toolchains/gcc32/bin:$PATH"
 
+          # Tambahkan flag penjinak compiler di sini
+          export KCFLAGS="-Wno-align-mismatch"
+
           # GANTI 'enfield_defconfig' sesuai nama file di arch/arm64/configs/
           DEFCONFIG="karashi_defconfig"
 

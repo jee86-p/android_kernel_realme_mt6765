@@ -31,10 +31,10 @@ jobs:
         run: |
           mkdir -p toolchains
           git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchains/clang
-          git clone --depth=1 https://googlesource.com -b android-11.0.0_r48 toolchains/gcc64
-          git clone --depth=1 https://googlesource.com -b android-11.0.0_r48 toolchains/gcc32
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 toolchains/gcc64
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 toolchains/gcc32
           # Ganti URL di bawah jika kamu sudah punya repo AnyKernel3 khusus Realme C12
-          git clone --depth=1 https://github.com anykernel3
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3 anykernel3
 
       - name: Compile Kernel
         run: |

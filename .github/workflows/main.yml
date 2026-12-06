@@ -32,11 +32,12 @@ jobs:
           mkdir -p toolchains
           git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchains/clang
           git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 toolchains/gcc64
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 toolchains/gcc32
+          # PERBAIKAN: Diarahkan ke repositori ARM 32-bit yang benar
+          git clone --depth=1 https://googlesource.com toolchains/gcc32
           # Ganti URL di bawah jika kamu sudah punya repo AnyKernel3 khusus Realme C12
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3 anykernel3
 
-        - name: Compile Kernel
+      - name: Compile Kernel
         run: |
           export ARCH=arm64
           export SUBARCH=arm64
@@ -50,34 +51,36 @@ jobs:
           # GANTI 'enfield_defconfig' sesuai nama file di arch/arm64/configs/
           DEFCONFIG="karashi_defconfig"
           
+          # PERBAIKAN: Menjalankan konfigurasi defconfig sebelum kompilasi utama
+          make O=out ARCH=arm64 "$DEFCONFIG"
+          
           # Jika gagal, jalankan make sekali lagi tanpa multi-threading (-j1) khusus untuk menangkap baris errornya
           make -j$(nproc --all) O=out \
-          ARCH=arm64 \
-          CC=clang \
-          CLANG_TRIPLE=aarch64-linux-gnu- \
-          CROSS_COMPILE=aarch64-linux-android- \
-          CROSS_COMPILE_ARM32=arm-linux-androideabi- \
-          LD=ld.lld \
-          AR=llvm-ar \
-          NM=llvm-nm \
-          OBJCOPY=llvm-objcopy \
-          OBJDUMP=llvm-objdump \
-          STRIP=llvm-strip \
-          LLVM_IAS=0 || \
+            ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
+            LLVM_IAS=0 || \
           make O=out \
-          ARCH=arm64 \
-          CC=clang \
-          CLANG_TRIPLE=aarch64-linux-gnu- \
-          CROSS_COMPILE=aarch64-linux-android- \
-          CROSS_COMPILE_ARM32=arm-linux-androideabi- \
-          LD=ld.lld \
-          AR=llvm-ar \
-          NM=llvm-nm \
-          OBJCOPY=llvm-objcopy \
-          OBJDUMP=llvm-objdump \
-          STRIP=llvm-strip \
-          LLVM_IAS=0 \
-          
+            ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
+            LLVM_IAS=0
 
       - name: Pack AnyKernel3 Zip
         run: |

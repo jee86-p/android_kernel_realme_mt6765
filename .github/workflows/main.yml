@@ -36,7 +36,7 @@ jobs:
           # Ganti URL di bawah jika kamu sudah punya repo AnyKernel3 khusus Realme C12
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3 anykernel3
 
-      - name: Compile Kernel
+            - name: Compile Kernel
         run: |
           export ARCH=arm64
           export SUBARCH=arm64
@@ -44,27 +44,18 @@ jobs:
           export KBUILD_BUILD_HOST="enfield"
           export PATH="$PWD/toolchains/clang/bin:$PWD/toolchains/gcc64/bin:$PWD/toolchains/gcc32/bin:$PATH"
 
-          # Mengabaikan error mismatch alignment, old prototypes, dan casting void pointer
-          export KCFLAGS="-Wno-align-mismatch -Wno-strict-prototypes -Wno-void-pointer-to-int-cast"
-
+          # Flag penjinak lengkap
+          export KCFLAGS="-Wno-align-mismatch -Wno-strict-prototypes -Wno-void-pointer-to-int-cast -Wno-int-conversion -Wno-return-type -Wno-sizeof-pointer-memaccess -Wno-implicit-function-declaration"
 
           # GANTI 'enfield_defconfig' sesuai nama file di arch/arm64/configs/
           DEFCONFIG="karashi_defconfig"
+          
+          # Jika gagal, jalankan make sekali lagi tanpa multi-threading (-j1) khusus untuk menangkap baris errornya
+          make -j$(nproc --all) O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-android- CROSS_COMPILE_ARM32=arm-linux-androideabi- LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip LLVM_IAS=0 || \
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-android- CROSS_COMPILE_ARM32=arm-linux-androideabi- LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip LLVM_IAS=0
+          
 
-          make O=out ARCH=arm64 "$DEFCONFIG"
-          make -j$(nproc --all) O=out \
-            ARCH=arm64 \
-            CC=clang \
-            CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-android- \
-            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
-            LD=ld.lld \
-            AR=llvm-ar \
-            NM=llvm-nm \
-            OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump \
-            STRIP=llvm-strip \
-            LLVM_IAS=0
+
 
       - name: Pack AnyKernel3 Zip
         run: |

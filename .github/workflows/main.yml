@@ -44,9 +44,8 @@ jobs:
           export KBUILD_BUILD_HOST="enfield"
           export PATH="$PWD/toolchains/clang/bin:$PWD/toolchains/gcc64/bin:$PWD/toolchains/gcc32/bin:$PATH"
 
-          # Tambahkan flag penjinak compiler di sini
-          # Mengabaikan error mismatch alignment dan old-style prototype
-          export KCFLAGS="-Wno-align-mismatch -Wno-strict-prototypes"
+          # Mengabaikan error mismatch alignment, old prototypes, dan casting void pointer
+          export KCFLAGS="-Wno-align-mismatch -Wno-strict-prototypes -Wno-void-pointer-to-int-cast"
 
 
           # GANTI 'enfield_defconfig' sesuai nama file di arch/arm64/configs/

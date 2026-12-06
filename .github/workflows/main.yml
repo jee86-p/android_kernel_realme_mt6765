@@ -36,7 +36,7 @@ jobs:
           # Ganti URL di bawah jika kamu sudah punya repo AnyKernel3 khusus Realme C12
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3 anykernel3
 
-            - name: Compile Kernel
+        - name: Compile Kernel
         run: |
           export ARCH=arm64
           export SUBARCH=arm64

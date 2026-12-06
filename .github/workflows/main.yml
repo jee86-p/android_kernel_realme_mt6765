@@ -45,7 +45,7 @@ jobs:
           export PATH="$PWD/toolchains/clang/bin:$PWD/toolchains/gcc64/bin:$PWD/toolchains/gcc32/bin:$PATH"
 
           # GANTI 'enfield_defconfig' sesuai nama file di arch/arm64/configs/
-          DEFCONFIG="oppo6765_defconfig"
+          DEFCONFIG="karashi_defconfig"
 
           make O=out ARCH=arm64 "$DEFCONFIG"
           make -j$(nproc --all) O=out \

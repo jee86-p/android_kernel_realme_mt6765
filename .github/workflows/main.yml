@@ -2,7 +2,7 @@ name: Build Android Kernel (oppo6765)
 
 on:
   push:
-    branches: [ main, master, android-11.0 ]
+    branches: [ android-11.0 ]
   workflow_dispatch:
 
 jobs:
@@ -43,7 +43,7 @@ jobs:
           export PATH="${SOURCE_ROOT}/prebuilts/clang/host/linux-x86/clang-r383902/bin:${SOURCE_ROOT}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin:/usr/bin:/bin:$PATH"
           export MAKE_PATH="${SOURCE_ROOT}/prebuilts/build-tools/linux-x86/bin/"
           export CROSS_COMPILE="${SOURCE_ROOT}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-androidkernel-"
-          export KERNEL_DIR="${SOURCE_ROOT}/kernel-4.19"
+          export KERNEL_DIR="${SOURCE_ROOT}/kernel"
           export KERNEL_OUT="${SOURCE_ROOT}/kernel_out"
           export KERNEL_SRC="${KERNEL_OUT}"
           export OUT_DIR="${KERNEL_OUT}"

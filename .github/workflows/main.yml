@@ -22,7 +22,7 @@ jobs:
       - name: 1. Checkout Source Kernel
         uses: actions/checkout@v4
         with:
-          path: source/kernel-4.19
+          path: source/kernel
           fetch-depth: 1
 
       - name: 2. Install Build Dependencies
@@ -30,13 +30,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf libelf-dev liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3
 
-      - name: 3. Clone Toolchain & Prebuilts
+      - name: 3. Install Toolchain & Build Prebuilts
         run: |
           mkdir -p ${{ env.SOURCE_ROOT }}/prebuilts
           cd ${{ env.SOURCE_ROOT }}/prebuilts
-          git clone --depth=1 -b android-11.0.0_r48 https://googlesource.com
-          git clone --depth=1 -b android-11.0.0_r48 https://googlesource.com
-          git clone --depth=1 -b android-11.0.0_r48 https://googlesource.com
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/build-tools
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
 
       - name: 4. Build Kernel & DTB
         run: |

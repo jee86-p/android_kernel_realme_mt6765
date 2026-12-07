@@ -1,69 +1,76 @@
-name: Build Android Kernel (oppo6765)
+name: Endfield
 
 on:
-  push:
-    branches: [ android-11.0 ]
   workflow_dispatch:
+    inputs:
+      branch:
+        description: 'select branch or id commit'
+        required: true
+        default: 'android-11.0'
+        type: string
+      localversion:
+        description: 'Custom LOCALVERSION (e.g., -MyKernel)'
+        required: true
+        default: '-noname'
+        type: string
+      defconfig:
+        description: 'pilih defconfig lain kalo mau (exm. nethunter)'
+        required: true
+        default: 'karashi_defconfig'
+        type: string
+      build_user:
+        description: 'set user (xxx@host)'
+        required: true
+        default: 'blackswan'
+        type: string
+      build_host:
+        description: 'set host (user@xxx)'
+        required: true
+        default: 'trial'
+        type: string
+
+
+env:
+  KBUILD_BUILD_USER: ${{ github.event.inputs.build_user }}
+  KBUILD_BUILD_HOST: ${{ github.event.inputs.build_host }}
+  LOCALVERSION: ${{ github.event.inputs.localversion }}
+  TZ: Asia/Jakarta
+  
 
 jobs:
-  build-kernel:
+  build:
     runs-on: ubuntu-22.04
-
-    env:
-      SOURCE_ROOT: ${{ github.workspace }}/source
-      DEFCONFIG: karashi_defconfig
-      COMPILE_PLATFORM: oppo6765
-      OPPO_COMPILE_PLATFORM: oppo6765
-      KERNEL_ARCH: arm64
-      ARCH: arm64
-      CLANG_TRIPLE: aarch64-linux-gnu-
-
     steps:
-      - name: 1. Checkout Source Kernel
-        uses: actions/checkout@v4
-        with:
-          path: source/kernel
-          fetch-depth: 1
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ github.event.inputs.branch }}
+        fetch-depth: 1
 
-      - name: 2. Install Build Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf libelf-dev liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3
+    - name: Setup Environment
+      run: |
+        echo "Build User: $KBUILD_BUILD_USER"
+        echo "Build Host: $KBUILD_BUILD_HOST"
+        echo "DATE=$(date +%Y-%m-%d-%H-%M-%S)" >> $GITHUB_ENV
+        git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 -b android10-release
+        wget https://android.googlesource.com/platform//prebuilts/clang/host/linux-x86/+archive/3857008389202edac32d57008bb8c99d2c957f9d/clang-r383902.tar.gz
+        mkdir clang
+        tar -xzf clang-r383902.tar.gz -C clang/
+        rm clang-r383902.tar.gz
+        sed -i -E 's/\bpython2\b ?//g; s/  +/ /g' package
+        bash package
 
-      - name: 3. Install Toolchain & Build Prebuilts
-        run: |
-          mkdir -p ${{ env.SOURCE_ROOT }}/prebuilts
-          cd ${{ env.SOURCE_ROOT }}/prebuilts
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/build-tools
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
+    - name: Set Swap Space
+      uses: pierotofy/set-swap-space@master
+      with:
+          swap-size-gb: 5
 
-    
-      - name: 4. Configure Environment & Build Kernel
-        run: |
-          export PATH="${SOURCE_ROOT}/prebuilts/clang/host/linux-x86/clang-r383902/bin:${SOURCE_ROOT}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin:/usr/bin:/bin:$PATH"
-          export MAKE_PATH="${SOURCE_ROOT}/prebuilts/build-tools/linux-x86/bin/"
-          export CROSS_COMPILE="${SOURCE_ROOT}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-androidkernel-"
-          export KERNEL_DIR="${SOURCE_ROOT}/kernel"
-          export KERNEL_OUT="${KERNEL_DIR}/../kernel_out"
-          export KERNEL_SRC="${KERNEL_OUT}"
-          export OUT_DIR="${KERNEL_OUT}"
-          export TARGET_INCLUDES="${TARGET_KERNEL_MAKE_CFLAGS}"
-          export TARGET_LINCLUDES="${TARGET_KERNEL_MAKE_LDFLAGS}"
-          export TARGET_KERNEL_MAKE_ENV+="LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy CC=${SOURCE_ROOT}/prebuilts/clang/host/linux-x86/clang-r383902/bin/clang"
-
-          # Generate Defconfig
-          cd ${KERNEL_DIR}
-          ${MAKE_PATH}make O=${OUT_DIR} ${TARGET_KERNEL_MAKE_ENV} HOSTLDFLAGS="${TARGET_LINCLUDES}" ARCH=${ARCH} CROSS_COMPILE=${CROSS_COMPILE} ${DEFCONFIG}
-
-          # Compile Kernel & DTB
-          cd ${OUT_DIR}
-          ${MAKE_PATH}make -j$(nproc) ARCH=${ARCH} CROSS_COMPILE=${CROSS_COMPILE} HOSTCFLAGS="${TARGET_INCLUDES}" HOSTLDFLAGS="${TARGET_LINCLUDES}" O=${OUT_DIR} ${TARGET_KERNEL_MAKE_ENV}
-      
-      - name: 5. Upload Hasil Build (Artifacts)
-        uses: actions/upload-artifact@v4
-        with:
-          name: kernel-oppo6765-${{ github.sha }}
-          path: |
-            source/kernel_out/arch/arm64/boot/Image*
-            source/kernel_out/arch/arm64/boot/dts/
+    - name: Build Kernel
+      run: |
+        C=$(pwd)/clang/bin
+        make CC=$C/clang ARCH=arm64 O=~/out ${{ github.event.inputs.defconfig }}
+        echo "n" | make CC=$C/clang ARCH=arm64 O=~/out -j$(nproc) \
+          HEADER_ARCH=arm64 \
+          SUBARCH=arm64 \
+          CROSS_COMPILE=aarch64-linux-android- \
+          CLANG_TRIPLE=aarch64-linux-gnu-

@@ -38,27 +38,28 @@ jobs:
           git clone --depth=1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86
           git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
 
-      - name: 4. Build Kernel & DTB
+    
+      - name: 4. Configure Environment & Build Kernel
         run: |
           export PATH="${SOURCE_ROOT}/prebuilts/clang/host/linux-x86/clang-r383902/bin:${SOURCE_ROOT}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin:/usr/bin:/bin:$PATH"
           export MAKE_PATH="${SOURCE_ROOT}/prebuilts/build-tools/linux-x86/bin/"
           export CROSS_COMPILE="${SOURCE_ROOT}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-androidkernel-"
           export KERNEL_DIR="${SOURCE_ROOT}/kernel"
-          export KERNEL_OUT="${SOURCE_ROOT}/kernel_out"
+          export KERNEL_OUT="${KERNEL_DIR}/../kernel_out"
           export KERNEL_SRC="${KERNEL_OUT}"
           export OUT_DIR="${KERNEL_OUT}"
           export TARGET_INCLUDES="${TARGET_KERNEL_MAKE_CFLAGS}"
           export TARGET_LINCLUDES="${TARGET_KERNEL_MAKE_LDFLAGS}"
-          export TARGET_KERNEL_MAKE_ENV="LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy CC=${SOURCE_ROOT}/prebuilts/clang/host/linux-x86/clang-r383902/bin/clang"
+          export TARGET_KERNEL_MAKE_ENV+="LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy CC=${SOURCE_ROOT}/prebuilts/clang/host/linux-x86/clang-r383902/bin/clang"
 
           # Generate Defconfig
           cd ${KERNEL_DIR}
           ${MAKE_PATH}make O=${OUT_DIR} ${TARGET_KERNEL_MAKE_ENV} HOSTLDFLAGS="${TARGET_LINCLUDES}" ARCH=${ARCH} CROSS_COMPILE=${CROSS_COMPILE} ${DEFCONFIG}
 
-          # Compile Kernel
+          # Compile Kernel & DTB
           cd ${OUT_DIR}
           ${MAKE_PATH}make -j$(nproc) ARCH=${ARCH} CROSS_COMPILE=${CROSS_COMPILE} HOSTCFLAGS="${TARGET_INCLUDES}" HOSTLDFLAGS="${TARGET_LINCLUDES}" O=${OUT_DIR} ${TARGET_KERNEL_MAKE_ENV}
-
+      
       - name: 5. Upload Hasil Build (Artifacts)
         uses: actions/upload-artifact@v4
         with:

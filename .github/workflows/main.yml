@@ -29,11 +29,17 @@ jobs:
             libncurses5-dev libsdl1.2-dev libssl-dev \
             libxml2 libxml2-utils lzop pngcrush rsync \
             schedtool squashfs-tools xsltproc zip \
-            zlib1g-dev python3 python3-pip wget \
+            zlib1g-dev python3 wget \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-          pip3 install mkdtboimg
-          sudo ln -sf "$(which mkdtboimg)" /usr/local/bin/mkdtimg
+          # Unduh mkdtboimg.py langsung dari mirror AOSP libufdt
+          RAW="https://githubusercontent.com"
+          UFDT_PATH="LineageOS/android_system_libufdt/lineage-18.1/utils/src/mkdtboimg.py"
+          sudo curl -LSs "${RAW}/${UFDT_PATH}" -o /usr/local/bin/mkdtimg
+          sudo chmod +x /usr/local/bin/mkdtimg
+
+          # Verifikasi mkdtimg berfungsi
+          mkdtimg --help | head -n 5
 
       - name: Setup AOSP Clang 18 (r522817)
         run: |

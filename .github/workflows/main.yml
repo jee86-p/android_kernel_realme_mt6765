@@ -1,4 +1,3 @@
-# A simple action usage
 name: trial Build Kernel
 on:
   workflow_dispatch:
@@ -12,12 +11,54 @@ jobs:
       contents: read
 
     steps:
+      - name: Install mkdtimg
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-pip
+          pip3 install mkdtboimg
+          sudo ln -sf "$(which mkdtboimg)" /usr/local/bin/mkdtimg
+
+      - name: Clone and Patch Kernel Source
+        run: |
+          git clone --depth=1 -b android-11.0 https://github.com/realme-mediatek-dev/android_kernel_realme_mt6765 kernel
+          cd kernel
+
+          GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
+
+          # 1. Inspect whether kalSetEmiMpuProtection is defined anywhere in the tree
+          if ! grep -rn "kalSetEmiMpuProtection" drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_kal.c; then
+            # Define a stub and map *Final variables if the symbol does not exist in gl_kal.c
+            sed -i '1i\
+          #include <linux/types.h>\
+          extern phys_addr_t gConEmiPhyBase;\
+          extern unsigned long long gConEmiSize;\
+          #ifndef gConEmiPhyBaseFinal\
+          #define gConEmiPhyBaseFinal gConEmiPhyBase\
+          #endif\
+          #ifndef gConEmiSizeFinal\
+          #define gConEmiSizeFinal gConEmiSize\
+          #endif\
+          static inline void kalSetEmiMpuProtection(phys_addr_t base, unsigned long long size, bool enable) {}\
+          ' "$GL_INIT"
+          else
+            # Add extern declarations & prototype if kalSetEmiMpuProtection exists in gl_kal.c
+            sed -i '1i\
+          #include <linux/types.h>\
+          extern phys_addr_t gConEmiPhyBase;\
+          extern unsigned long long gConEmiSize;\
+          #ifndef gConEmiPhyBaseFinal\
+          #define gConEmiPhyBaseFinal gConEmiPhyBase\
+          #endif\
+          #ifndef gConEmiSizeFinal\
+          #define gConEmiSizeFinal gConEmiSize\
+          #endif\
+          void kalSetEmiMpuProtection(phys_addr_t base, unsigned long long size, bool enable);\
+          ' "$GL_INIT"
+          fi
+
       - name: Build Kernel
         uses: dabao1955/kernel_build_action@main
         with:
-          kernel-url: https://github.com/realme-mediatek-dev/android_kernel_realme_mt6765
-          kernel-dir: kernel
-          kernel-branch: android-11.0
+          kernel-url: ./kernel/
           config: karashi_defconfig
           arch: arm64
           aosp-gcc: true

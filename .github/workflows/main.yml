@@ -1,75 +1,30 @@
-name: Endfield
-
+# A simple action usage
+name: trial Build Kernel
 on:
   workflow_dispatch:
-    inputs:
-      branch:
-        description: 'select branch or id commit'
-        required: true
-        default: 'endfield'
-        type: string
-      setup_url:
-        description: 'URL setup script (KSU/KSU-Next/SukiSU)'
-        required: true
-        default: 'curl -LSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh" | bash -s nongki'
-        type: string
-      localversion:
-        description: 'Custom LOCALVERSION (e.g., -MyKernel)'
-        required: true
-        default: '-Endfield 🪐'
-        type: string
-
-env:
-  KBUILD_BUILD_USER: Frostleaf
-  KBUILD_BUILD_HOST: Darkness
-  LOCALVERSION: ${{ github.event.inputs.localversion }}
-  TZ: Asia/Jakarta
 
 jobs:
-  build:
+  Build-Kernel:
+    strategy:
+      fail-fast: false
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v3
-      with:
-        ref: ${{ github.event.inputs.branch }}
-        fetch-depth: 1
-
-    - name: SukiSU/KSU/KSUN
-      run: |
-         ${{ github.event.inputs.setup_url }}
-
-    - name: Setup Environment
-      run: |
-        echo "Build User: $KBUILD_BUILD_USER"
-        echo "Build Host: $KBUILD_BUILD_HOST"
-        git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 -b android11-release
-        echo "$GITHUB_WORKSPACE/clang/bin:$GITHUB_WORKSPACE/aarch64-linux-android-4.9/bin:/usr/bin:/bin" >> $GITHUB_PATH
-        sed -i -E 's/\bpython2\b ?//g; s/  +/ /g' package
-        bash package
-
-    - name: check clang
-      run: |
-       echo "Current time: $(date)"
-       clang -v
-
-    - name: Set Swap Space
-      uses: pierotofy/set-swap-space@master
-      with:
-          swap-size-gb: 5
-
-    - name: Build Kernel
-      run: |
-        make CC=clang ARCH=arm64 O=~/out oppo6765_defconfig
-        echo "n" | make CC=clang ARCH=arm64 O=~/out -j$(nproc) \
-          HEADER_ARCH=arm64 \
-          SUBARCH=arm64 \
-          LD=ld.lld \
-          AR=llvm-ar \
-          NM=llvm-nm \
-          STRIP=llvm-strip \
-          READELF=llvm-readelf \
-          CROSS_COMPILE=aarch64-linux-android- \
-          CLANG_TRIPLE=aarch64-linux-gnu-
-
-    
+      - name: Build Kernel
+        uses: dabao1955/kernel_build_action@main
+        with:
+          kernel-url: https://github.com/realme-mediatek-dev/android_kernel_realme_mt6765
+          kernel-dir: kernel
+          kernel-branch: android-11.0
+          config: karashi_defconfig
+          arch: arm64
+          aosp-gcc: true
+          aosp-clang: true
+          ksu: true
+          ksu-version: main
+          android-version: 11
+          aosp-clang-version: r383902
+          disable-lto: true
+          anykernel3: true

@@ -1,71 +1,142 @@
-name: trial Build Kernel
+name: Build Realme C12 Kernel + SukiSU-Nova
+
 on:
   workflow_dispatch:
 
 jobs:
-  Build-Kernel:
-    strategy:
-      fail-fast: false
+  build:
     runs-on: ubuntu-22.04
-    permissions:
-      contents: read
 
     steps:
-      - name: Install mkdtimg
+      - name: Checkout Kernel Source
+        uses: actions/checkout@v4
+        with:
+          repository: realme-mediatek-dev/android_kernel_realme_mt6765
+          ref: android-11.0
+          fetch-depth: 1
+
+      - name: Install Build Dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y python3-pip
-          pip3 install mkdtboimg
-          sudo ln -sf "$(which mkdtboimg)" /usr/local/bin/mkdtimg
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex \
+            git gnupg gperf imagemagick liblz4-tool \
+            libncurses5-dev libsdl1.2-dev libssl-dev \
+            libxml2 libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip \
+            zlib1g-dev python3 wget \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Clone and Patch Kernel Source
+      - name: Setup AOSP Clang 18 (r522817)
         run: |
-          git clone --depth=1 -b android-11.0 https://github.com/realme-mediatek-dev/android_kernel_realme_mt6765 kernel
-          cd kernel
+          HOST="https://github.com"
+          REPO="msft-mirror-aosp/platform.prebuilts.clang.host.linux-x86.git"
+          git clone --depth=1 --filter=blob:none --sparse "${HOST}/${REPO}" clang-repo
+          cd clang-repo
+          git sparse-checkout set clang-r522817
+          mv clang-r522817 ../clang
+          cd ..
+          rm -rf clang-repo
 
-          GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
+      - name: Integrate SukiSU-Nova & Manual Hooks
+        run: |
+          rm -rf KernelSU drivers/kernelsu
+          sed -i '/kernelsu/d' drivers/Makefile drivers/Kconfig
 
-          # 1. Inspect whether kalSetEmiMpuProtection is defined anywhere in the tree
-          if ! grep -rn "kalSetEmiMpuProtection" drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_kal.c; then
-            # Define a stub and map *Final variables if the symbol does not exist in gl_kal.c
-            sed -i '1i\
-          #include <linux/types.h>\
-          extern phys_addr_t gConEmiPhyBase;\
-          extern unsigned long long gConEmiSize;\
-          #ifndef gConEmiPhyBaseFinal\
-          #define gConEmiPhyBaseFinal gConEmiPhyBase\
-          #endif\
-          #ifndef gConEmiSizeFinal\
-          #define gConEmiSizeFinal gConEmiSize\
-          #endif\
-          static inline void kalSetEmiMpuProtection(phys_addr_t base, unsigned long long size, bool enable) {}\
-          ' "$GL_INIT"
-          else
-            # Add extern declarations & prototype if kalSetEmiMpuProtection exists in gl_kal.c
-            sed -i '1i\
-          #include <linux/types.h>\
-          extern phys_addr_t gConEmiPhyBase;\
-          extern unsigned long long gConEmiSize;\
-          #ifndef gConEmiPhyBaseFinal\
-          #define gConEmiPhyBaseFinal gConEmiPhyBase\
-          #endif\
-          #ifndef gConEmiSizeFinal\
-          #define gConEmiSizeFinal gConEmiSize\
-          #endif\
-          void kalSetEmiMpuProtection(phys_addr_t base, unsigned long long size, bool enable);\
-          ' "$GL_INIT"
+          # Gunakan branch nongki / main SukiSU-Ultra
+          #curl -LSs "https://githubusercontent.com" | bash -s nongki
+
+          RAW_GH="https://githubusercontent.com"
+          SCRIPT_PATH="SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh"
+          curl -LSs "${RAW_GH}/${SCRIPT_PATH}" | bash -s nongki
+
+          DEFCONFIG="arch/arm64/configs/oppo6765_defconfig"
+          ./scripts/config --file "${DEFCONFIG}" \
+          -e KSU \
+          -e KSU_MANUAL_HOOK \
+          -d KSU_WITH_KPROBES \
+          -d KPM \
+          -e KALLSYMS \
+          -e KALLSYMS_ALL \
+          -e MODULES
+
+
+          # --- Injeksi Manual Hook SukiSU untuk Kernel 4.14 ---
+          # 1. fs/exec.c
+          sed -i '/#include <linux\/fs.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern bool ksu_execveat_hook __read_mostly;\nextern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\nextern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\n#endif' fs/exec.c
+          sed -i '/return do_execveat_common(AT_FDCWD, filename, argv, envp, 0);/i #ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (unlikely(ksu_execveat_hook))\n\t\tksu_handle_execveat((int *)AT_FDCWD, \&filename, \&argv, \&envp, 0);\n\telse\n\t\tksu_handle_execveat_sucompat((int *)AT_FDCWD, \&filename, \&argv, \&envp, 0);\n#endif' fs/exec.c
+
+          # 2. fs/open.c (faccessat)
+          sed -i '/#include <linux\/fs.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);\n#endif' fs/open.c
+          sed -i '/if (mode & ~S_IRWXO)/i #ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_faccessat(\&dfd, \&filename, \&mode, NULL);\n#endif' fs/open.c
+
+          # 3. fs/stat.c (vfs_statx)
+          sed -i '/#include <linux\/fs.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\n#endif' fs/stat.c
+          sed -i '/if ((flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT |/i #ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_stat(\&dfd, \&filename, \&flags);\n#endif' fs/stat.c
+
+          # 4. drivers/input/input.c (Volume key safe mode)
+          sed -i '/#include <linux\/input.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern bool ksu_input_hook __read_mostly;\nextern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value);\n#endif' drivers/input/input.c
+          sed -i '/if (is_event_supported(type, dev->evbit, EV_MAX))/a #ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(\&type, \&code, \&value);\n#endif' drivers/input/input.c
+
+      - name: Compile Kernel
+        run: |
+          export KBUILD_BUILD_HOST="GitHub-Actions"
+          export KBUILD_BUILD_USER="Builder"
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+
+          make -j$(nproc --all) O=out ARCH=arm64 oppo6765_defconfig
+
+          make -j$(nproc --all) ARCH=arm64 O=out \
+            CC="ccache clang" \
+            HOSTCC="ccache clang" \
+            HOSTCXX="ccache clang++" \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            READELF=llvm-readelf \
+            OBJSIZE=llvm-size \
+            STRIP=llvm-strip \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+
+      - name: Package with AnyKernel3
+        run: |
+          GH="https://github.com"
+          git clone --depth=1 "${GH}/osm0sis/AnyKernel3.git" AnyKernel3
+
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+          sed -i 's/block=\/dev/block/platform/bootdevice/by-name/boot;/block=auto;/g' AnyKernel3/anykernel.sh
+          sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' AnyKernel3/anykernel.sh
+
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+
+          if [ -f "out/arch/arm64/boot/dtbo.img" ]; then
+            cp out/arch/arm64/boot/dtbo.img AnyKernel3/
           fi
 
-      - name: Build Kernel
-        uses: dabao1955/kernel_build_action@main
+          cd AnyKernel3
+          zip -r9 "../RealmeC12-RMX2185-SukiSUNova-$(date +%Y%m%d).zip" * -x .git README.md *placeholder
+
+          # Gabungkan Image.gz yang sudah dipatch dengan DTB MT6765
+          DTB_FILE=$(find dts/mediatek -name "*.dtb" | head -n 1)
+          if [ -n "$DTB_FILE" ]; then
+            cat Image.gz "$DTB_FILE" > "$GITHUB_WORKSPACE/AnyKernel3/Image.gz-dtb"
+          else
+            cp Image.gz "$GITHUB_WORKSPACE/AnyKernel3/"
+          fi
+
+          if [ -f "dtbo.img" ]; then
+            cp dtbo.img "$GITHUB_WORKSPACE/AnyKernel3/"
+          fi
+
+          cd "$GITHUB_WORKSPACE/AnyKernel3"
+          zip -r9 "../RealmeC12-RMX2185-SukiSUNova-$(date +%Y%m%d).zip" * -x .git README.md *placeholder
+
+
+      - name: Upload Kernel Artifact
+        uses: actions/upload-artifact@v4
         with:
-          kernel-url: ./kernel/
-          config: karashi_defconfig
-          arch: arm64
-          aosp-gcc: true
-          aosp-clang: true
-          ksu: true
-          ksu-version: main
-          android-version: 11
-          aosp-clang-version: r383902
-          disable-lto: true
-          anykernel3: true
+          name: RealmeC12-RMX2185-SukiSUNova
+          path: RealmeC12-RMX2185-SukiSUNova-*.zip

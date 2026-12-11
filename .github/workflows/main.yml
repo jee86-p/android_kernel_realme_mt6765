@@ -70,10 +70,9 @@ jobs:
         run: |
           # Menggunakan skrip setup bawaan repositori yang mendukung parameter
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next
-
-            
+  
       # Tambahkan blok perintah baru ini untuk memperbaiki error Oplus Guard
-            - name: Fix strict prototype error in Oplus Guard
+      - name: Fix strict prototype error in Oplus Guard
         run: |
           if [ -f "arch/arm64/kernel/rootguard/oplus_guard_general.c" ]; then
             sed -i 's/boot_state_exit()/boot_state_exit(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c

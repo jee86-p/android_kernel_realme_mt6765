@@ -1,12 +1,7 @@
-name: Build Realme C11/C12/C15 Kernel + SukiSU-Nova
+name: Build Realme mt6765
 
 on:
   workflow_dispatch:
-    inputs:
-      defconfig:
-        description: 'Nama defconfig (karashi_defconfig / oppo6765_defconfig)'
-        required: true
-        default: 'karashi_defconfig'
 
 jobs:
   build:
@@ -18,9 +13,10 @@ jobs:
         with:
           repository: realme-mediatek-dev/android_kernel_realme_mt6765
           ref: android-11.0
+          submodules: recursive
           fetch-depth: 1
 
-      - name: Install Dependencies & mkdtimg
+      - name: Install Build Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -31,15 +27,6 @@ jobs:
             schedtool squashfs-tools xsltproc zip \
             zlib1g-dev python3 wget \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
-          
-          # Unduh mkdtboimg.py langsung menggunakan URL absolut yang benar
-          sudo curl -LSs "https://githubusercontent.com" -o /usr/local/bin/mkdtimg
-          sudo chmod +x /usr/local/bin/mkdtimg
-          
-          # Verifikasi mkdtimg berfungsi
-          mkdtimg --help | head -n 5
-
-
 
       - name: Setup AOSP Clang 18 (r522817)
         run: |
@@ -52,113 +39,13 @@ jobs:
           cd ..
           rm -rf clang-repo
 
-      - name: Patch MediaTek WLAN Compile Error (gl_init.c)
-        run: |
-          GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
-          GL_KAL="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_kal.c"
-
-          if [ -f "$GL_INIT" ]; then
-            if [ -f "$GL_KAL" ] && grep -q "kalSetEmiMpuProtection" "$GL_KAL"; then
-              FUNC_DECL="void kalSetEmiMpuProtection(phys_addr_t base, unsigned long long size, bool enable);"
-            else
-              FUNC_DECL="static inline void kalSetEmiMpuProtection(phys_addr_t base, unsigned long long size, bool enable) {}"
-            fi
-
-            sed -i "1i\\
-          #include <linux/types.h>\\
-          extern phys_addr_t gConEmiPhyBase;\\
-          extern unsigned long long gConEmiSize;\\
-          #ifndef gConEmiPhyBaseFinal\\
-          #define gConEmiPhyBaseFinal gConEmiPhyBase\\
-          #endif\\
-          #ifndef gConEmiSizeFinal\\
-          #define gConEmiSizeFinal gConEmiSize\\
-          #endif\\
-          ${FUNC_DECL}\\
-          " "$GL_INIT"
-          fi
-
-      - name: Integrate SukiSU-Nova & Manual Hooks
-        run: |
-          rm -rf KernelSU drivers/kernelsu
-          sed -i '/kernelsu/d' drivers/Makefile drivers/Kconfig
-
-          # 1. Unduh dan pasang SukiSU-Ultra (branch nongki untuk kernel 4.14)
-          RAW="https://githubusercontent.com"
-          SukiPath="SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh"
-          curl -LSs "${RAW}/${SukiPath}" -o setup_ksu.sh
-          bash setup_ksu.sh nongki
-          rm -f setup_ksu.sh
-
-          if [ ! -f "drivers/kernelsu/Kconfig" ] && [ ! -f "KernelSU/kernel/Kconfig" ]; then
-            echo "ERROR: SukiSU gagal terpasang ke source tree!"
-            exit 1
-          fi
-
-          # 2. Terapkan Manual Hook Kernel 4.14
-          # fs/exec.c
-          sed -i '/#include <linux\/fs.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern bool ksu_execveat_hook __read_mostly;\nextern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\nextern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\n#endif' fs/exec.c
-          sed -i '/return do_execveat_common(AT_FDCWD, filename, argv, envp, 0);/i #ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (unlikely(ksu_execveat_hook))\n\t\tksu_handle_execveat((int *)AT_FDCWD, \&filename, \&argv, \&envp, 0);\n\telse\n\t\tksu_handle_execveat_sucompat((int *)AT_FDCWD, \&filename, \&argv, \&envp, 0);\n#endif' fs/exec.c
-
-          # fs/open.c
-          sed -i '/#include <linux\/fs.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);\n#endif' fs/open.c
-          sed -i '/if (mode & ~S_IRWXO)/i #ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_faccessat(\&dfd, \&filename, \&mode, NULL);\n#endif' fs/open.c
-
-          # fs/stat.c
-          sed -i '/#include <linux\/fs.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\n#endif' fs/stat.c
-          sed -i '/if ((flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT |/i #ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_stat(\&dfd, \&filename, \&flags);\n#endif' fs/stat.c
-
-          # drivers/input/input.c
-          sed -i '/#include <linux\/input.h>/a #ifdef CONFIG_KSU_MANUAL_HOOK\nextern bool ksu_input_hook __read_mostly;\nextern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value);\n#endif' drivers/input/input.c
-          sed -i '/if (is_event_supported(type, dev->evbit, EV_MAX))/a #ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(\&type, \&code, \&value);\n#endif' drivers/input/input.c
-
-          # 3. Verifikasi manual hook berhasil masuk ke source
-          grep -q "ksu_handle_execveat" fs/exec.c || { echo "GAGAL PATCH fs/exec.c"; exit 1; }
-          grep -q "ksu_handle_faccessat" fs/open.c || { echo "GAGAL PATCH fs/open.c"; exit 1; }
-          grep -q "ksu_handle_stat" fs/stat.c || { echo "GAGAL PATCH fs/stat.c"; exit 1; }
-          grep -q "ksu_handle_input_handle_event" drivers/input/input.c || { echo "GAGAL PATCH input.c"; exit 1; }
-
-          # 4. Aktifkan konfigurasi KSU di defconfig (tanpa KPM agar aman booting)
-          DEFCONFIG="arch/arm64/configs/${{ github.event.inputs.defconfig }}"
-          if [ ! -f "$DEFCONFIG" ]; then
-            echo "Defconfig $DEFCONFIG tidak ditemukan! Daftar defconfig tersedia:"
-            ls arch/arm64/configs/
-            exit 1
-          fi
-
-          ./scripts/config --file "${DEFCONFIG}" \
-            -e KSU \
-            -e KSU_MANUAL_HOOK \
-            -d KSU_WITH_KPROBES \
-            -d KPM \
-            -e OVERLAY_FS \
-            -e KALLSYMS \
-            -e KALLSYMS_ALL \
-            -e MODULES
-
-      - name: Cache ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: ccache-realme-mt6765-${{ github.run_id }}
-          restore-keys: |
-            ccache-realme-mt6765-
-
       - name: Compile Kernel
         run: |
           export KBUILD_BUILD_HOST="GitHub-Actions"
           export KBUILD_BUILD_USER="Builder"
-          export CCACHE_DIR="$HOME/.ccache"
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
 
-          make -j$(nproc --all) O=out ARCH=arm64 "${{ github.event.inputs.defconfig }}"
-
-          # Wajib cek: pastikan CONFIG_KSU=y bertahan di .config akhir
-          if ! grep -q "^CONFIG_KSU=y" out/.config; then
-            echo "ERROR: CONFIG_KSU=y terhapus oleh make defconfig!"
-            cat drivers/kernelsu/Kconfig || cat KernelSU/kernel/Kconfig
-            exit 1
-          fi
+          make -j$(nproc --all) O=out ARCH=arm64 oppo6765_defconfig
 
           make -j$(nproc --all) ARCH=arm64 O=out \
             CC="ccache clang" \
@@ -176,29 +63,30 @@ jobs:
             CROSS_COMPILE_ARM32=arm-linux-gnueabi-
 
       - name: Package with AnyKernel3
-        if: success()
         run: |
-          cd "$GITHUB_WORKSPACE"
-          rm -rf AnyKernel3
-          GH="https://github.com"
-          git clone --depth=1 "${GH}/osm0sis/AnyKernel3.git" AnyKernel3
+          AK_HOST="https://github.com"
+          AK_REPO="osm0sis/AnyKernel3.git"
+          git clone --depth=1 "${AK_HOST}/${AK_REPO}" AnyKernel3
+          
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' AnyKernel3/anykernel.sh
+          sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' AnyKernel3/anykernel.sh
 
-          sed -i 's|do.devicecheck=1|do.devicecheck=0|g' AnyKernel3/anykernel.sh
-          sed -i 's|^block=.*|block=auto;|g' AnyKernel3/anykernel.sh
-          sed -i 's|^is_slot_device=.*|is_slot_device=auto;|g' AnyKernel3/anykernel.sh
+          if [ -f "out/arch/arm64/boot/Image.gz-dtb" ]; then
+            cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          elif [ -f "out/arch/arm64/boot/Image.gz" ]; then
+            cp out/arch/arm64/boot/Image.gz AnyKernel3/
+          fi
 
-          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          if [ -f "out/arch/arm64/boot/dtbo.img" ]; then
+            cp out/arch/arm64/boot/dtbo.img AnyKernel3/
+          fi
 
           cd AnyKernel3
-          zip -r9 "$GITHUB_WORKSPACE/Realme-MT6765-SukiSUNova-$(date +%Y%m%d).zip" . -x ".git/*" "README.md" "*placeholder"
+          zip -r9 "../RealmeC12-RMX2185-Kernel-$(date +%Y%m%d).zip" * -x .git README.md *placeholder
 
       - name: Upload Kernel Artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Realme-MT6765-SukiSUNova
-          path: |
-            Realme-MT6765-SukiSUNova-*.zip
-            out/arch/arm64/boot/Image.gz-dtb
-            out/arch/arm64/boot/dtbo.img
-          if-no-files-found: warn
+          name: RealmeC12-RMX2185-AnyKernel3
+          path: RealmeC12-RMX2185-Kernel-*.zip

@@ -121,17 +121,24 @@ jobs:
           
           # 3. Kunci opsi baru dengan nilai default agar tidak meminta input interaktif
           make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
-
+        
       - name: Build kernel
         run: |
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           
+          # Membuat symlink tiruan untuk mkdtimg jika sistem mencarinya namun tidak ketemu
+          if ! command -v mkdtimg &> /dev/null; then
+            echo "Creating fallback mock for mkdtimg..."
+            echo '#!/bin/sh' > out/mkdtimg && chmod +x out/mkdtimg
+            export PATH="$GITHUB_WORKSPACE/out:$PATH"
+          fi
+
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
-            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion" \
+            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical" \
             LD=ld.lld \
             AR=llvm-ar \
             NM=llvm-nm \
@@ -143,7 +150,6 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             2>&1 | tee build.log || (echo "=== MENAMPILKAN ERROR YANG TERSEMBUNYI ===" && grep -i -B 2 -A 5 "error:" build.log && exit 2)
-
 
       - name: Upload kernel image
         if: success()

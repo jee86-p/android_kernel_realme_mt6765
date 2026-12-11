@@ -1,46 +1,42 @@
-name: Build MT6765 4.19 + KernelSU-Next
+name: Build Realme mt6765
 
 on:
   workflow_dispatch:
 
-env:
-  ARCH: arm64
-  DEFCONFIG: karashi_defconfig
-  CCACHE_COMPILERCHECK: content
-  KCFLAGS: >-
-    -Wno-strict-prototypes
-    -Wno-unused-but-set-variable
-    -Wno-unused-function
-    -Wno-misleading-indentation
-    -Wno-enum-compare-switch
-    -Wno-bitwise-instead-of-logical
-    -Wno-implicit-int
-
 jobs:
   build:
     runs-on: ubuntu-22.04
+
     steps:
-      - name: Checkout kernel
+      - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
+          repository: realme-mediatek-dev/android_kernel_realme_mt6765
+          ref: android-11.0
+          submodules: recursive
           fetch-depth: 1
 
-      - name: Install dependencies
+      - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache curl flex git \
-            libelf-dev libssl-dev python3 unzip zip \
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex \
+            git gnupg gperf imagemagick liblz4-tool \
+            libncurses5-dev libsdl1.2-dev libssl-dev \
+            libxml2 libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip \
+            zlib1g-dev python3 wget \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
-
-      - name: Download and Run LLVM Script
+      - name: Setup AOSP Clang 18 (r522817)
         run: |
-          # Menggunakan URL script apt resmi yang benar (.org/llvm.sh)
-          curl -L https://llvm.org -o /tmp/llvm.sh
-          chmod +x /tmp/llvm.sh
-          
-          # Jalankan langsung untuk konfigurasi repo versi 18
-          sudo /tmp/llvm.sh 18
+          HOST="https://github.com"
+          REPO="msft-mirror-aosp/platform.prebuilts.clang.host.linux-x86.git"
+          git clone --depth=1 --filter=blob:none --sparse "${HOST}/${REPO}" clang-repo
+          cd clang-repo
+          git sparse-checkout set clang-r522817
+          mv clang-r522817 ../clang
+          cd ..
+          rm -rf clang-repo
           
           sudo apt-get install -y --no-install-recommends lld-18 llvm-18
           mkdir -p "$GITHUB_WORKSPACE/clang/bin"

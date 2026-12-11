@@ -86,9 +86,23 @@ jobs:
       - name: Force Disable Werror Across All Drivers
         run: |
           echo "[+] Stripping -Werror flags from all driver Makefiles & Kbuilds..."
-          # Menghapus paksa parameter -Werror di seluruh folder drivers agar error touchscreen lama terlewati
           find drivers/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
-          echo "[+] Done stripping -Werror."
+          
+          # HACK UTAMA: Menghapus variabel 'banchmark_flag' dan 'nodetype_flag' yang memicu crash build
+          TARGET_SOURCE="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_mp.c"
+          if [ -f "$TARGET_SOURCE" ]; then
+            echo "[+] Patching un-used variables in ili9882n_mp.c..."
+            # Menghapus deklarasi variabel tak terpakai pada baris 650
+            sed -i '/bool banchmark_flag/d' "$TARGET_SOURCE"
+            sed -i '/bool nodetype_flag/d' "$TARGET_SOURCE"
+            # Menghapus rujukan penugasan nilainya secara aman jika ada
+            sed -i 's/banchmark_flag =/ \/\/ banchmark_flag =/g' "$TARGET_SOURCE"
+            sed -i 's/nodetype_flag =/ \/\/ nodetype_flag =/g' "$TARGET_SOURCE"
+            echo "[+] ili9882n_mp.c successfully cleaned up."
+          else
+            echo "[-] Target source ili9882n_mp.c not found!"
+          fi
+          echo "[+] Done stripping -Werror and unused flags."
 
       - name: Configure kernel
         run: |

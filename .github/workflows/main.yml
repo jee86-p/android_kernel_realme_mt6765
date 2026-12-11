@@ -48,19 +48,20 @@ jobs:
           make -j$(nproc --all) O=out ARCH=arm64 karashi_defconfig
 
           make -j$(nproc --all) ARCH=arm64 O=out \
-            CC="ccache clang" \
-            HOSTCC="ccache clang" \
-            HOSTCXX="ccache clang++" \
-            LD=ld.lld \
-            AR=llvm-ar \
-            NM=llvm-nm \
-            OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump \
-            READELF=llvm-readelf \
-            OBJSIZE=llvm-size \
-            STRIP=llvm-strip \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          CC="ccache clang" \
+          HOSTCC="ccache clang" \
+          HOSTCXX="ccache clang++" \
+          LD=ld.lld \
+          AR=llvm-ar \
+          NM=llvm-nm \
+          OBJCOPY=llvm-objcopy \
+          OBJDUMP=llvm-objdump \
+          READELF=llvm-readelf \
+          OBJSIZE=llvm-size \
+          STRIP=llvm-strip \
+          CROSS_COMPILE=aarch64-linux-gnu- \
+          CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+          KCFLAGS="-Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-unused-function -Wno-misleading-indentation -Wno-enum-compare-switch -Wno-bitwise-instead-of-logical"
 
       - name: Package with AnyKernel3
         run: |

@@ -45,7 +45,7 @@ jobs:
           export KBUILD_BUILD_USER="Builder"
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
 
-          make -j$(nproc --all) O=out ARCH=arm64 oppo6765_defconfig
+          make -j$(nproc --all) O=out ARCH=arm64 karashi_defconfig
 
           make -j$(nproc --all) ARCH=arm64 O=out \
             CC="ccache clang" \

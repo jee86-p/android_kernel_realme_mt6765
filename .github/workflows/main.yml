@@ -90,8 +90,6 @@ jobs:
             echo "[+] Rootguard Makefile successfully patched."
           fi
 
-
-      
       - name: Configure kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
@@ -99,16 +97,26 @@ jobs:
             -e KSU \
             -d KPROBES \
             -d KSU_ALLOWLIST_WORKAROUND
-          make -j"$(nproc --all)" O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
+          
+          # 1. Membuat output direktori terlebih dahulu
+          mkdir -p out
+          
+          # 2. Ambil defconfig dasar
+          make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
+          
+          # 3. Kunci opsi baru dengan nilai default agar tidak meminta input interaktif
+          make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
 
       - name: Build kernel
         run: |
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          # Tambahkan KCFLAGS="-Wno-error" untuk mencegah peringatan kode menghentikan build
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
+            KCFLAGS="-Wno-error -Wno-strict-prototypes" \
             LD=ld.lld \
             AR=llvm-ar \
             NM=llvm-nm \

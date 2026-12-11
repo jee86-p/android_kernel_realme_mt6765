@@ -33,21 +33,25 @@ jobs:
             libelf-dev libssl-dev python3 unzip zip \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Download LLVM Script
+      - name: Download and Run LLVM Script
         run: |
+          # Menggunakan URL script apt resmi yang benar (.org/llvm.sh)
           curl -L https://llvm.org -o /tmp/llvm.sh
           chmod +x /tmp/llvm.sh
+          
+          # Jalankan langsung untuk konfigurasi repo versi 18
           sudo /tmp/llvm.sh 18
+          
           sudo apt-get install -y --no-install-recommends lld-18 llvm-18
           mkdir -p "$GITHUB_WORKSPACE/clang/bin"
           for tool in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip; do
             ln -sf "/usr/bin/${tool}-18" "$GITHUB_WORKSPACE/clang/bin/${tool}"
           done
           echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"
-          clang --version
           
-     
-
+          # Memuat ulang PATH untuk sesi ini agar perintah clang di bawah terbaca
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          clang --version
 
       - name: Cache ccache
         uses: actions/cache@v4
@@ -60,11 +64,12 @@ jobs:
 
       - name: Inject KernelSU-Next (legacy)
         run: |
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
-
+          # Menggunakan skrip setup bawaan repositori yang mendukung parameter
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next
 
       - name: Configure kernel
         run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
             -e KSU \
             -d KPROBES \
@@ -74,6 +79,7 @@ jobs:
       - name: Build kernel
         run: |
           set -o pipefail
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \

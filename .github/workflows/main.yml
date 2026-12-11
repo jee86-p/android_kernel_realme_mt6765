@@ -127,13 +127,14 @@ jobs:
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           
-          # Membuat symlink tiruan untuk mkdtimg jika sistem mencarinya namun tidak ketemu
-          if ! command -v mkdtimg &> /dev/null; then
-            echo "Creating fallback mock for mkdtimg..."
-            echo '#!/bin/sh' > out/mkdtimg && chmod +x out/mkdtimg
-            export PATH="$GITHUB_WORKSPACE/out:$PATH"
-          fi
-
+          # 1. Unduh alat mkdtimg resmi Google agar terhindar dari Error 127 (dtbo.img)
+          echo "[+] Downloading mkdtimg tool from AOSP..."
+          wget -q https://googlesource.com -O bin.tar.gz
+          tar -zxf bin.tar.gz -C "$GITHUB_WORKSPACE/clang/bin" mkdtimg
+          chmod +x "$GITHUB_WORKSPACE/clang/bin/mkdtimg"
+          rm -f bin.tar.gz
+          
+          # 2. Jalankan proses kompilasi dengan tameng flag compiler modern
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \

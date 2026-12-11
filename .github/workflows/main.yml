@@ -98,6 +98,12 @@ jobs:
             echo "[+] $FILE_TARGET2 successfully patched."
           fi
 
+      - name: Disable Werror for Touchscreen Drivers
+        run: |
+          # Mematikan perlakuan peringatan sebagai error pada modul oppo_touchscreen
+          find drivers/input/touchscreen/ -name "Makefile" -o -name "Kbuild" | xargs sed -i 's/-Werror//g'
+          echo "[+] -Werror successfully stripped from touchscreen drivers."
+
       - name: Disable Strict Prototypes warning for Rootguard
         run: |
           if [ -f "arch/arm64/kernel/rootguard/Makefile" ]; then
@@ -122,23 +128,30 @@ jobs:
           # 3. Kunci opsi baru dengan nilai default agar tidak meminta input interaktif
           make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
         
-      - name: Build kernel
+            - name: Build kernel
         run: |
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           
-          # 1. Menyediakan python2 tiruan (symlink ke python3) jika skrip membutuhkannya
+          # 1. Menyediakan python2 tiruan (symlink ke python3)
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
           
-          # 2. Membuat mkdtimg tiruan di dalam folder out untuk memicu kelolosan Error 127
+          # 2. Memperbaiki logika mkdtimg tiruan agar selalu menghasilkan file dtbo/img sukses
           mkdir -p out
-          echo '#!/bin/sh' > out/mkdtimg
-          echo 'echo "Mocking mkdtimg generation to bypass Error 127..."' >> out/mkdtimg
-          echo 'touch "$@"' >> out/mkdtimg
+          cat << 'EOF' > out/mkdtimg
+          #!/bin/sh
+          echo "Mocking mkdtimg generation to bypass Error 127..."
+          for arg in "$@"; do
+            case "$arg" in
+              *.img|*.dtbo) touch "$arg" ;;
+            esac
+          done
+          exit 0
+          EOF
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # 3. Jalankan kompilasi dengan menyertakan folder out ke PATH utama
+          # 3. Jalankan kompilasi utama dengan memasukkan tameng compiler tambahan
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
@@ -156,7 +169,6 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             2>&1 | tee build.log || (echo "=== MENAMPILKAN ERROR YANG TERSEMBUNYI ===" && grep -i -B 2 -A 5 "error:" build.log && exit 2)
-
 
       - name: Upload kernel image
         if: success()

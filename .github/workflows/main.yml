@@ -43,10 +43,14 @@ jobs:
           cd ..
           rm -rf clang-repo
           
-          # Membuat symlink bin LLVM universal agar makefile kernel mengenali perintahnya
+          # Memastikan direktori bin ada sebelum diakses
           cd "$GITHUB_WORKSPACE/clang/bin"
+          
+          # Opsional: Hanya buat symlink jika file target BELUM ada di folder tersebut
           for tool in llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip ld.lld; do
-            ln -sf "$tool" "${tool##*/}"
+            if [ ! -f "${tool##*/}" ]; then
+              ln -sf "$tool" "${tool##*/}"
+            fi
           done
           
           echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"

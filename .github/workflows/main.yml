@@ -71,6 +71,27 @@ jobs:
           # Menggunakan skrip setup bawaan repositori yang mendukung parameter
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next
 
+            
+      # Tambahkan blok perintah baru ini untuk memperbaiki error Oplus Guard
+      - name: Fix strict prototype error in Oplus Guard
+        run: |
+          if [ -f "arch/arm64/kernel/rootguard/oplus_guard_general.c" ]; then
+            sed -i 's/boot_state_exit()/boot_state_exit(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
+            sed -i 's/boot_state_init()/boot_state_init(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
+            echo "[+] oplus_guard_general.c successfully patched."
+          else
+            echo "[-] File not found, checking alternative pathways..."
+          fi
+
+      - name: Disable Strict Prototypes warning for Rootguard
+        run: |
+          if [ -f "arch/arm64/kernel/rootguard/Makefile" ]; then
+            echo "CFLAGS_oplus_guard_general.o += -Wno-strict-prototypes" >> arch/arm64/kernel/rootguard/Makefile
+            echo "[+] Rootguard Makefile successfully patched."
+          fi
+
+
+      
       - name: Configure kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"

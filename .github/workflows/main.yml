@@ -33,9 +33,9 @@ jobs:
             libelf-dev libssl-dev python3 unzip zip \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Setup Clang 18
+      - name: Download LLVM Script
         run: |
-          wget -qO /tmp/llvm.sh https://llvm.org
+          curl -L https://llvm.org -o /tmp/llvm.sh
           chmod +x /tmp/llvm.sh
           sudo /tmp/llvm.sh 18
           sudo apt-get install -y --no-install-recommends lld-18 llvm-18
@@ -45,6 +45,8 @@ jobs:
           done
           echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"
           clang --version
+          
+     
 
 
       - name: Cache ccache

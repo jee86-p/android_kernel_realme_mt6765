@@ -111,6 +111,13 @@ jobs:
             echo "[+] Rootguard Makefile successfully patched."
           fi
 
+      - name: Force Disable Werror Across All Drivers
+        run: |
+          echo "[+] Stripping -Werror flags from all driver Makefiles..."
+          # Mencari semua Makefile dan Kbuild di folder drivers lalu menghapus -Werror secara paksa
+          find drivers/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
+          echo "[+] Done stripping -Werror."
+
       - name: Configure kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"

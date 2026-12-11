@@ -128,7 +128,7 @@ jobs:
           # 3. Kunci opsi baru dengan nilai default agar tidak meminta input interaktif
           make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
         
-            - name: Build kernel
+      - name: Build kernel
         run: |
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"

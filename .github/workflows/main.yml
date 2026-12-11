@@ -84,13 +84,18 @@ jobs:
           
       - name: Fix Type Specifier Error in uifirst_sched_common
         run: |
-          FILE_TARGET="include/linux/uifirst/uifirst_sched_common.h"
-          if [ -f "$FILE_TARGET" ]; then
-            # Mengubah 'static inline is_animator_ux_task' menjadi 'static inline bool is_animator_ux_task'
-            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' "$FILE_TARGET"
-            echo "[+] $FILE_TARGET successfully patched with bool return type."
-          else
-            echo "[-] $FILE_TARGET not found!"
+          # Patch file pertama (yang terdeteksi sekarang)
+          FILE_TARGET1="kernel/uifirst/uifirst_sched_common.h"
+          if [ -f "$FILE_TARGET1" ]; then
+            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' "$FILE_TARGET1"
+            echo "[+] $FILE_TARGET1 successfully patched."
+          fi
+
+          # Patch file kedua (jaga-jaga jika ada duplikasi di folder include)
+          FILE_TARGET2="include/linux/uifirst/uifirst_sched_common.h"
+          if [ -f "$FILE_TARGET2" ]; then
+            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' "$FILE_TARGET2"
+            echo "[+] $FILE_TARGET2 successfully patched."
           fi
 
       - name: Disable Strict Prototypes warning for Rootguard
@@ -122,12 +127,11 @@ jobs:
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           
-          # Jalankan build dan simpan hasilnya ke build.log
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
-            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration" \
+            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch" \
             LD=ld.lld \
             AR=llvm-ar \
             NM=llvm-nm \
@@ -139,8 +143,6 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             2>&1 | tee build.log || (echo "=== MENAMPILKAN ERROR YANG TERSEMBUNYI ===" && grep -i -B 2 -A 5 "error:" build.log && exit 2)
-
-
 
       - name: Upload kernel image
         if: success()

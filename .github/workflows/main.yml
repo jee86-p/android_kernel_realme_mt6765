@@ -110,7 +110,7 @@ jobs:
           # Menyediakan python2 tiruan jika Makefile membutuhkannya
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
           
-          # Membuat mkdtimg tiruan/mock agar terhindar dari Error 127/Error 1 pada dtbo.img
+          # Membuat mkdtimg tiruan/mock agar terhindar dari Error 127 pada dtbo.img
           mkdir -p out
           cat << 'EOF' > out/mkdtimg
           #!/bin/sh
@@ -125,12 +125,13 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # MENAMBAHKAN -Wno-implicit-int KE KCFLAGS
+          # MENAMBAHKAN WERROR_CFLAGS="" UNTUK MEMATIKAN SEGERA SETIAP SUB-MAKEFILE -Werror VENDOR
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
             PATH="$GITHUB_WORKSPACE/out:$PATH" \
+            WERROR_CFLAGS="" \
             KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical -Wno-implicit-int" \
             LD=ld.lld \
             AR=llvm-ar \

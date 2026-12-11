@@ -73,7 +73,7 @@ jobs:
 
             
       # Tambahkan blok perintah baru ini untuk memperbaiki error Oplus Guard
-      - name: Fix strict prototype error in Oplus Guard
+            - name: Fix strict prototype error in Oplus Guard
         run: |
           if [ -f "arch/arm64/kernel/rootguard/oplus_guard_general.c" ]; then
             sed -i 's/boot_state_exit()/boot_state_exit(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
@@ -81,6 +81,17 @@ jobs:
             echo "[+] oplus_guard_general.c successfully patched."
           else
             echo "[-] File not found, checking alternative pathways..."
+          fi
+          
+      - name: Fix Type Specifier Error in uifirst_sched_common
+        run: |
+          FILE_TARGET="include/linux/uifirst/uifirst_sched_common.h"
+          if [ -f "$FILE_TARGET" ]; then
+            # Mengubah 'static inline is_animator_ux_task' menjadi 'static inline bool is_animator_ux_task'
+            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' "$FILE_TARGET"
+            echo "[+] $FILE_TARGET successfully patched with bool return type."
+          else
+            echo "[-] $FILE_TARGET not found!"
           fi
 
       - name: Disable Strict Prototypes warning for Rootguard

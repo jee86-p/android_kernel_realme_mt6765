@@ -125,13 +125,13 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # Memulai proses kompilasi dengan tameng flag tambahan (KCFLAGS) untuk Clang 18
+          # MENAMBAHKAN -Wno-implicit-int KE KCFLAGS
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
             PATH="$GITHUB_WORKSPACE/out:$PATH" \
-            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical" \
+            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical -Wno-implicit-int" \
             LD=ld.lld \
             AR=llvm-ar \
             NM=llvm-nm \

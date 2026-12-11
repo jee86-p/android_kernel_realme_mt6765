@@ -1,93 +1,106 @@
-name: Build Realme mt6765
+name: Build MT6765 4.19 + KernelSU-Next
 
 on:
   workflow_dispatch:
 
+env:
+  ARCH: arm64
+  DEFCONFIG: karashi_defconfig
+  CCACHE_COMPILERCHECK: content
+  KCFLAGS: >-
+    -Wno-strict-prototypes
+    -Wno-unused-but-set-variable
+    -Wno-unused-function
+    -Wno-misleading-indentation
+    -Wno-enum-compare-switch
+    -Wno-bitwise-instead-of-logical
+    -Wno-implicit-int
+
 jobs:
   build:
     runs-on: ubuntu-22.04
-
     steps:
-      - name: Checkout Kernel Source
+      - name: Checkout kernel
         uses: actions/checkout@v4
         with:
-          repository: realme-mediatek-dev/android_kernel_realme_mt6765
-          ref: android-11.0
-          submodules: recursive
           fetch-depth: 1
 
-      - name: Install Build Dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            bc bison build-essential ccache curl flex \
-            git gnupg gperf imagemagick liblz4-tool \
-            libncurses5-dev libsdl1.2-dev libssl-dev \
-            libxml2 libxml2-utils lzop pngcrush rsync \
-            schedtool squashfs-tools xsltproc zip \
-            zlib1g-dev python3 wget \
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex git \
+            libelf-dev libssl-dev python3 unzip zip \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Setup AOSP Clang 18 (r522817)
+      - name: Setup Clang 18
         run: |
-          HOST="https://github.com"
-          REPO="msft-mirror-aosp/platform.prebuilts.clang.host.linux-x86.git"
-          git clone --depth=1 --filter=blob:none --sparse "${HOST}/${REPO}" clang-repo
-          cd clang-repo
-          git sparse-checkout set clang-r522817
-          mv clang-r522817 ../clang
-          cd ..
-          rm -rf clang-repo
+          # Ganti URL ini kalau kamu sudah pakai tarball Clang 18 sendiri (AOSP / ZyC / Neutron)
+          mkdir -p "$GITHUB_WORKSPACE/clang"
+          curl -LSs "https://github.com" \
+            -o clang.tar.gz
+          tar -xzf clang.tar.gz -C "$GITHUB_WORKSPACE/clang"
+          rm -f clang.tar.gz
+          echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"
 
-      - name: Compile Kernel
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-mt6765-${{ github.ref_name }}-${{ hashFiles('arch/arm64/configs/karashi_defconfig') }}
+          restore-keys: |
+            ccache-mt6765-${{ github.ref_name }}-
+            ccache-mt6765-
+
+      - name: Inject KernelSU-Next (legacy)
         run: |
-          export KBUILD_BUILD_HOST="GitHub-Actions"
-          export KBUILD_BUILD_USER="Builder"
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
 
-          make -j$(nproc --all) O=out ARCH=arm64 karashi_defconfig
-
-          make -j$(nproc --all) ARCH=arm64 O=out \
-          CC="ccache clang" \
-          HOSTCC="ccache clang" \
-          HOSTCXX="ccache clang++" \
-          LD=ld.lld \
-          AR=llvm-ar \
-          NM=llvm-nm \
-          OBJCOPY=llvm-objcopy \
-          OBJDUMP=llvm-objdump \
-          READELF=llvm-readelf \
-          OBJSIZE=llvm-size \
-          STRIP=llvm-strip \
-          CROSS_COMPILE=aarch64-linux-gnu- \
-          CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-          KCFLAGS="-Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-unused-function -Wno-misleading-indentation -Wno-enum-compare-switch -Wno-bitwise-instead-of-logical"
-
-      - name: Package with AnyKernel3
+      - name: Apply manual syscall hooks (polos -> hooked)
         run: |
-          AK_HOST="https://github.com"
-          AK_REPO="osm0sis/AnyKernel3.git"
-          git clone --depth=1 "${AK_HOST}/${AK_REPO}" AnyKernel3
-          
-          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
-          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' AnyKernel3/anykernel.sh
-          sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' AnyKernel3/anykernel.sh
+          curl -LSs "https://githubusercontent.com" -o syscall_hook_patches.sh
+          bash syscall_hook_patches.sh
+          rm -f syscall_hook_patches.sh
 
-          if [ -f "out/arch/arm64/boot/Image.gz-dtb" ]; then
-            cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
-          elif [ -f "out/arch/arm64/boot/Image.gz" ]; then
-            cp out/arch/arm64/boot/Image.gz AnyKernel3/
-          fi
+      - name: Configure kernel
+        run: |
+          ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
+            -e KSU \
+            -d KPROBES \
+            -d KSU_ALLOWLIST_WORKAROUND
+          make -j"$(nproc --all)" O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
 
-          if [ -f "out/arch/arm64/boot/dtbo.img" ]; then
-            cp out/arch/arm64/boot/dtbo.img AnyKernel3/
-          fi
+      - name: Build kernel
+        run: |
+          set -o pipefail
+          make -j"$(nproc --all)" ARCH="$ARCH" O=out \
+            CC="ccache clang" \
+            HOSTCC="ccache clang" \
+            HOSTCXX="ccache clang++" \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            READELF=llvm-readelf \
+            OBJSIZE=llvm-size \
+            STRIP=llvm-strip \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            KCFLAGS="$KCFLAGS" \
+            2>&1 | tee build.log
 
-          cd AnyKernel3
-          zip -r9 "../RealmeC12-RMX2185-Kernel-$(date +%Y%m%d).zip" * -x .git README.md *placeholder
+      - name: Show errors
+        if: failure()
+        run: grep -nE -C 2 "error:|undefined reference|ld\.lld:|No hooks were defined|Error [0-9]" build.log | head -n 80
 
-      - name: Upload Kernel Artifact
+      - name: Upload kernel image
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: RealmeC12-RMX2185-AnyKernel3
-          path: RealmeC12-RMX2185-Kernel-*.zip
+          name: mt6765-ksun-image
+          path: |
+            out/arch/arm64/boot/Image.gz-dtb
+            out/arch/arm64/boot/Image.gz
+            out/arch/arm64/boot/Image
+          if-no-files-found: warn

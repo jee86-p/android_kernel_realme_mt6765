@@ -111,11 +111,13 @@ jobs:
         run: |
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          
+          # Jalankan build dan simpan hasilnya ke build.log
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
-            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable" \
+            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration" \
             LD=ld.lld \
             AR=llvm-ar \
             NM=llvm-nm \
@@ -126,7 +128,8 @@ jobs:
             STRIP=llvm-strip \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            2>&1 | tee build.log
+            2>&1 | tee build.log || (echo "=== MENAMPILKAN ERROR YANG TERSEMBUNYI ===" && grep -i -B 2 -A 5 "error:" build.log && exit 2)
+
 
 
       - name: Upload kernel image

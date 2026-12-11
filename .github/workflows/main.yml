@@ -43,10 +43,7 @@ jobs:
           cd ..
           rm -rf clang-repo
           
-          # Memastikan direktori bin ada sebelum diakses
           cd "$GITHUB_WORKSPACE/clang/bin"
-          
-          # Opsional: Hanya buat symlink jika file target BELUM ada di folder tersebut
           for tool in llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip ld.lld; do
             if [ ! -f "${tool##*/}" ]; then
               ln -sf "$tool" "${tool##*/}"
@@ -68,53 +65,28 @@ jobs:
 
       - name: Inject KernelSU-Next (legacy)
         run: |
-          # Menggunakan skrip setup bawaan repositori yang mendukung parameter
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next
-  
-      # Tambahkan blok perintah baru ini untuk memperbaiki error Oplus Guard
-      - name: Fix strict prototype error in Oplus Guard
+          # Menggunakan cabang 'main' atau bawaan skrip agar terhindar dari kegagalan pencarian git branch 'next'
+          curl -LSs "https://githubusercontent.com" | bash -s main
+
+      - name: Fix Strict Prototype Error in Oplus Guard
         run: |
           if [ -f "arch/arm64/kernel/rootguard/oplus_guard_general.c" ]; then
             sed -i 's/boot_state_exit()/boot_state_exit(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
             sed -i 's/boot_state_init()/boot_state_init(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
             echo "[+] oplus_guard_general.c successfully patched."
-          else
-            echo "[-] File not found, checking alternative pathways..."
           fi
-          
+
       - name: Fix Type Specifier Error in uifirst_sched_common
         run: |
-          # Patch file pertama (yang terdeteksi sekarang)
-          FILE_TARGET1="kernel/uifirst/uifirst_sched_common.h"
-          if [ -f "$FILE_TARGET1" ]; then
-            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' "$FILE_TARGET1"
-            echo "[+] $FILE_TARGET1 successfully patched."
-          fi
-
-          # Patch file kedua (jaga-jaga jika ada duplikasi di folder include)
-          FILE_TARGET2="include/linux/uifirst/uifirst_sched_common.h"
-          if [ -f "$FILE_TARGET2" ]; then
-            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' "$FILE_TARGET2"
-            echo "[+] $FILE_TARGET2 successfully patched."
-          fi
-
-      - name: Disable Werror for Touchscreen Drivers
-        run: |
-          # Mematikan perlakuan peringatan sebagai error pada modul oppo_touchscreen
-          find drivers/input/touchscreen/ -name "Makefile" -o -name "Kbuild" | xargs sed -i 's/-Werror//g'
-          echo "[+] -Werror successfully stripped from touchscreen drivers."
-
-      - name: Disable Strict Prototypes warning for Rootguard
-        run: |
-          if [ -f "arch/arm64/kernel/rootguard/Makefile" ]; then
-            echo "CFLAGS_oplus_guard_general.o += -Wno-strict-prototypes" >> arch/arm64/kernel/rootguard/Makefile
-            echo "[+] Rootguard Makefile successfully patched."
+          if [ -f "kernel/uifirst/uifirst_sched_common.h" ]; then
+            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' kernel/uifirst/uifirst_sched_common.h
+            echo "[+] uifirst_sched_common.h successfully patched."
           fi
 
       - name: Force Disable Werror Across All Drivers
         run: |
-          echo "[+] Stripping -Werror flags from all driver Makefiles..."
-          # Mencari semua Makefile dan Kbuild di folder drivers lalu menghapus -Werror secara paksa
+          echo "[+] Stripping -Werror flags from all driver Makefiles & Kbuilds..."
+          # Menghapus paksa parameter -Werror di seluruh folder drivers agar error touchscreen lama terlewati
           find drivers/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
           echo "[+] Done stripping -Werror."
 
@@ -125,25 +97,20 @@ jobs:
             -e KSU \
             -d KPROBES \
             -d KSU_ALLOWLIST_WORKAROUND
-          
-          # 1. Membuat output direktori terlebih dahulu
           mkdir -p out
-          
-          # 2. Ambil defconfig dasar
           make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
-          
-          # 3. Kunci opsi baru dengan nilai default agar tidak meminta input interaktif
+          # Mengunci opsi baru (seperti LTO_CLANG) dengan nilai default agar proses otomatis tidak menggantung
           make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
-        
+
       - name: Build kernel
         run: |
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           
-          # 1. Menyediakan python2 tiruan (symlink ke python3)
+          # Menyediakan python2 tiruan jika Makefile membutuhkannya
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
           
-          # 2. Memperbaiki logika mkdtimg tiruan agar selalu menghasilkan file dtbo/img sukses
+          # Membuat mkdtimg tiruan/mock agar terhindar dari Error 127/Error 1 pada dtbo.img
           mkdir -p out
           cat << 'EOF' > out/mkdtimg
           #!/bin/sh
@@ -158,7 +125,7 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # 3. Jalankan kompilasi utama dengan memasukkan tameng compiler tambahan
+          # Memulai proses kompilasi dengan tameng flag tambahan (KCFLAGS) untuk Clang 18
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \

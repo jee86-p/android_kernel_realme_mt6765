@@ -35,13 +35,17 @@ jobs:
 
       - name: Setup Clang 18
         run: |
-          # Ganti URL ini kalau kamu sudah pakai tarball Clang 18 sendiri (AOSP / ZyC / Neutron)
-          mkdir -p "$GITHUB_WORKSPACE/clang"
-          curl -LSs "https://github.com" \
-            -o clang.tar.gz
-          tar -xzf clang.tar.gz -C "$GITHUB_WORKSPACE/clang"
-          rm -f clang.tar.gz
+          wget -qO /tmp/llvm.sh https://llvm.org
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 18
+          sudo apt-get install -y --no-install-recommends lld-18 llvm-18
+          mkdir -p "$GITHUB_WORKSPACE/clang/bin"
+          for tool in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip; do
+            ln -sf "/usr/bin/${tool}-18" "$GITHUB_WORKSPACE/clang/bin/${tool}"
+          done
           echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"
+          clang --version
+
 
       - name: Cache ccache
         uses: actions/cache@v4
@@ -56,11 +60,6 @@ jobs:
         run: |
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
 
-      - name: Apply manual syscall hooks (polos -> hooked)
-        run: |
-          curl -LSs "https://githubusercontent.com" -o syscall_hook_patches.sh
-          bash syscall_hook_patches.sh
-          rm -f syscall_hook_patches.sh
 
       - name: Configure kernel
         run: |
@@ -89,10 +88,6 @@ jobs:
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             KCFLAGS="$KCFLAGS" \
             2>&1 | tee build.log
-
-      - name: Show errors
-        if: failure()
-        run: grep -nE -C 2 "error:|undefined reference|ld\.lld:|No hooks were defined|Error [0-9]" build.log | head -n 80
 
       - name: Upload kernel image
         if: success()

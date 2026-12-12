@@ -88,21 +88,22 @@ jobs:
           echo "[+] Stripping -Werror flags from all driver Makefiles & Kbuilds..."
           find drivers/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
           
-          # HACK UTAMA: Menghapus variabel 'banchmark_flag' dan 'nodetype_flag' yang memicu crash build
           TARGET_SOURCE="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_mp.c"
           if [ -f "$TARGET_SOURCE" ]; then
-            echo "[+] Patching un-used variables in ili9882n_mp.c..."
-            # Menghapus deklarasi variabel tak terpakai pada baris 650
-            sed -i '/bool banchmark_flag/d' "$TARGET_SOURCE"
-            sed -i '/bool nodetype_flag/d' "$TARGET_SOURCE"
-            # Menghapus rujukan penugasan nilainya secara aman jika ada
+            echo "[+] Applying exact line replacement in ili9882n_mp.c..."
+            
+            # Mengganti baris deklarasi yang rusak dengan deklarasi bersih yang hanya menyisakan i, n, ret, dan empty_section
+            sed -i 's/int i, n = 0, ret = 0, banchmark_flag = 0, empty_section, nodetype_flag = 0;/int i, n = 0, ret = 0, empty_section = 0;/g' "$TARGET_SOURCE"
+            
+            # Membungkam sisa penugasan nilai lama agar tidak memicu error identifier
             sed -i 's/banchmark_flag =/ \/\/ banchmark_flag =/g' "$TARGET_SOURCE"
             sed -i 's/nodetype_flag =/ \/\/ nodetype_flag =/g' "$TARGET_SOURCE"
-            echo "[+] ili9882n_mp.c successfully cleaned up."
+            
+            echo "[+] ili9882n_mp.c successfully patched."
           else
             echo "[-] Target source ili9882n_mp.c not found!"
           fi
-          echo "[+] Done stripping -Werror and unused flags."
+          echo "[+] Done stripping -Werror and cleaning code variables."
 
       - name: Configure kernel
         run: |

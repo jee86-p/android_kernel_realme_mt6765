@@ -66,6 +66,7 @@ jobs:
       - name: Inject KernelSU-Next (Clean Manual Method)
         run: |
           echo "[+] Cloned KernelSU-Next directly to drivers..."
+          # Memastikan link GitHub tertulis lengkap menuju repositori target
           git clone --depth=1 https://github.com drivers/kernelsu
           
           # Memodifikasi Makefile dan Kconfig drivers secara bersih

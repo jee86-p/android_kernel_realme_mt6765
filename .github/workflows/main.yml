@@ -127,14 +127,14 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # MENAMBAHKAN WERROR_CFLAGS="" UNTUK MEMATIKAN SEGERA SETIAP SUB-MAKEFILE -Werror VENDOR
+          # MENYUSUN BENDERA COMPILER DENGAN FORMAT YANG BENAR, BERSIH, DAN TEPAT
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
             PATH="$GITHUB_WORKSPACE/out:$PATH" \
             WERROR_CFLAGS="" \
-            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical -Wno-implicit-int" \
+            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical -Wno-implicit-int -Wno-unknown-warning-option" \
             LD=ld.lld \
             AR=llvm-ar \
             NM=llvm-nm \
@@ -146,6 +146,7 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             2>&1 | tee build.log || (echo "=== MENAMPILKAN ERROR YANG TERSEMBUNYI ===" && grep -i -B 2 -A 5 "error:" build.log && exit 2)
+
 
       - name: Upload kernel image
         if: success()

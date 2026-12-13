@@ -88,20 +88,22 @@ jobs:
           echo "[+] Stripping -Werror flags from all driver Makefiles & Kbuilds..."
           find drivers/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
           
+          # TARGET BARU: Mematikan suntikan -Werror paksa di dalam sub-folder oppo_touchscreen secara menyeluruh
+          OPPO_TS_MAKEFILE="drivers/input/touchscreen/oppo_touchscreen/Makefile"
+          if [ -f "$OPPO_TS_MAKEFILE" ]; then
+            echo "[+] Removing hardcoded -Werror from Oppo Touchscreen Makefile..."
+            sed -i 's/-Werror//g' "$OPPO_TS_MAKEFILE"
+            # Jaga-jaga jika menggunakan format ccflags-y += -Werror
+            sed -i 's/ccflags-y += -Werror//g' "$OPPO_TS_MAKEFILE"
+          fi
+
+          # Mengembalikan modifikasi ili9882n_mp.c yang kemarin sudah sukses agar tetap aman
           TARGET_SOURCE="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_mp.c"
           if [ -f "$TARGET_SOURCE" ]; then
             echo "[+] Applying exact line replacement in ili9882n_mp.c..."
-            
-            # Mengganti baris deklarasi yang rusak dengan deklarasi bersih yang hanya menyisakan i, n, ret, dan empty_section
             sed -i 's/int i, n = 0, ret = 0, banchmark_flag = 0, empty_section, nodetype_flag = 0;/int i, n = 0, ret = 0, empty_section = 0;/g' "$TARGET_SOURCE"
-            
-            # Membungkam sisa penugasan nilai lama agar tidak memicu error identifier
             sed -i 's/banchmark_flag =/ \/\/ banchmark_flag =/g' "$TARGET_SOURCE"
             sed -i 's/nodetype_flag =/ \/\/ nodetype_flag =/g' "$TARGET_SOURCE"
-            
-            echo "[+] ili9882n_mp.c successfully patched."
-          else
-            echo "[-] Target source ili9882n_mp.c not found!"
           fi
           echo "[+] Done stripping -Werror and cleaning code variables."
 

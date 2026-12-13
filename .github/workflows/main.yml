@@ -65,13 +65,13 @@ jobs:
 
       - name: Inject KernelSU-Next (Clean Manual Method)
         run: |
-          echo "[+] Cloned KernelSU-Next directly to drivers..."
-          # Memastikan link GitHub tertulis lengkap menuju repositori target
+          echo "[+] Cloning KernelSU-Next repository..."
+          # Tautan URL resmi dan lengkap untuk mengunduh kode KernelSU-Next
           git clone --depth=1 https://github.com drivers/kernelsu
           
-          # Memodifikasi Makefile dan Kconfig drivers secara bersih
-          echo "obj-\$(CONFIG_KSU) += kernelsu/" >> drivers/Makefile
-          sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          echo "[+] Modifying drivers Makefile and Kconfig..."
+          echo "obj-\$(CONFIG_KSU) += kernelsu/kernel/" >> drivers/Makefile
+          sed -i '/endmenu/i\source "drivers/kernelsu/kernel/Kconfig"' drivers/Kconfig
           echo "[+] KernelSU-Next successfully injected."
 
       - name: Fix Strict Prototype Error in Oplus Guard
@@ -79,19 +79,21 @@ jobs:
           if [ -f "arch/arm64/kernel/rootguard/oplus_guard_general.c" ]; then
             sed -i 's/boot_state_exit()/boot_state_exit(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
             sed -i 's/boot_state_init()/boot_state_init(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
+            echo "[+] oplus_guard_general.c successfully patched."
           fi
 
       - name: Fix Type Specifier Error in uifirst_sched_common
         run: |
           if [ -f "kernel/uifirst/uifirst_sched_common.h" ]; then
             sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' kernel/uifirst/uifirst_sched_common.h
+            echo "[+] uifirst_sched_common.h successfully patched."
           fi
 
       - name: Force Disable Werror for Code Subfolders
         run: |
           echo "[+] Stripping -Werror flags safely from drivers and kernel subfolders..."
           find drivers/ kernel/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
-          echo "[+] Done stripping -Werror."
+          echo "[+] Done stripping -Werror from code folders."
 
       - name: Configure kernel
         run: |
@@ -124,7 +126,7 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # MEMBATASI LOG HANYA MENAMPILKAN RINGKASAN AGAR BROWSER TIDAK LAG
+          # Mengisolasi log ke out_build.log agar browser Anda tidak crash saat membuka halaman GitHub
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
@@ -147,7 +149,6 @@ jobs:
             > out_build.log 2>&1 || (echo "=== MENAMPILKAN 50 BARIS ERROR AKHIR ===" && tail -n 50 out_build.log && exit 2)
           
           echo "[+] Build successfully completed!"
-
 
       - name: Upload kernel image
         if: success()

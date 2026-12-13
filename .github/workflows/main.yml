@@ -63,20 +63,22 @@ jobs:
             ccache-mt6765-${{ github.ref_name }}-
             ccache-mt6765-
 
-      - name: Inject KernelSU-Next (legacy)
+      - name: Inject KernelSU-Next (Clean Manual Method)
         run: |
-          # Menggunakan cabang 'main' atau bawaan skrip agar terhindar dari kegagalan pencarian git branch 'next'
-          curl -LSs "https://githubusercontent.com" | bash -s main
+          echo "[+] Cloned KernelSU-Next directly to drivers..."
+          git clone --depth=1 https://github.com drivers/kernelsu
+          
+          # Memodifikasi Makefile dan Kconfig drivers secara bersih
+          echo "obj-\$(CONFIG_KSU) += kernelsu/" >> drivers/Makefile
+          sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          echo "[+] KernelSU-Next successfully injected."
 
       - name: Fix Strict Prototype Error in Oplus Guard
         run: |
           if [ -f "arch/arm64/kernel/rootguard/oplus_guard_general.c" ]; then
             sed -i 's/boot_state_exit()/boot_state_exit(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
             sed -i 's/boot_state_init()/boot_state_init(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
-            echo "[+] oplus_guard_general.c successfully patched."
           fi
-
-      # ... (Langkah KernelSU dan patch Oplus Guard tetap biarkan di atas)
 
       - name: Fix Type Specifier Error in uifirst_sched_common
         run: |
@@ -84,26 +86,21 @@ jobs:
             sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' kernel/uifirst/uifirst_sched_common.h
           fi
 
-      # GUNAKAN BLOK REVISI GLOBAL INI
       - name: Force Disable Werror for Code Subfolders
         run: |
           echo "[+] Stripping -Werror flags safely from drivers and kernel subfolders..."
-          # Hanya menyisir subfolder drivers dan kernel agar tidak merusak Makefile utama proyek
           find drivers/ kernel/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
-          find drivers/ kernel/ -type f \( -name "Makefile" -o -name "Kbuild" \) -exec sed -i 's/-Werror=[^ ]*//g' {} +
-          echo "[+] Done stripping -Werror from code folders."
-
+          echo "[+] Done stripping -Werror."
 
       - name: Configure kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
             -e KSU \
-            -d KPROBES \
+            -e KPROBES \
             -d KSU_ALLOWLIST_WORKAROUND
           mkdir -p out
           make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
-          # Mengunci opsi baru (seperti LTO_CLANG) dengan nilai default agar proses otomatis tidak menggantung
           make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
 
       - name: Build kernel
@@ -111,14 +108,11 @@ jobs:
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           
-          # 1. Menyediakan python2 tiruan jika Makefile membutuhkannya
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
           
-          # 2. Membuat mkdtimg tiruan/mock agar terhindar dari Error 127 pada dtbo.img
           mkdir -p out
           cat << 'EOF' > out/mkdtimg
           #!/bin/sh
-          echo "Mocking mkdtimg generation to bypass Error 127..."
           for arg in "$@"; do
             case "$arg" in
               *.img|*.dtbo) touch "$arg" ;;
@@ -129,7 +123,7 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # 3. Jalankan kompilasi dengan memaksa penonaktifan WERROR di semua lini variabel make
+          # MEMBATASI LOG HANYA MENAMPILKAN RINGKASAN AGAR BROWSER TIDAK LAG
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
@@ -139,11 +133,19 @@ jobs:
             WERROR_FLAGS="" \
             CONFIG_WERROR=n \
             KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical -Wno-implicit-int" \
-            HOSTCFLAGS="-Wno-error" \
-            HOSTCXXFLAGS="-Wno-error" \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            READELF=llvm-readelf \
+            SIZE=llvm-size \
+            STRIP=llvm-strip \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            2>&1 | tee build.log || (echo "=== MENAMPILKAN ERROR YANG TERSEMBUNYI ===" && grep -i -B 2 -A 5 "error:" build.log && exit 2)
+            > out_build.log 2>&1 || (echo "=== MENAMPILKAN 50 BARIS ERROR AKHIR ===" && tail -n 50 out_build.log && exit 2)
+          
+          echo "[+] Build successfully completed!"
 
 
       - name: Upload kernel image

@@ -111,10 +111,10 @@ jobs:
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           
-          # Menyediakan python2 tiruan jika Makefile membutuhkannya
+          # 1. Menyediakan python2 tiruan jika Makefile membutuhkannya
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
           
-          # Membuat mkdtimg tiruan/mock agar terhindar dari Error 127 pada dtbo.img
+          # 2. Membuat mkdtimg tiruan/mock agar terhindar dari Error 127 pada dtbo.img
           mkdir -p out
           cat << 'EOF' > out/mkdtimg
           #!/bin/sh
@@ -128,27 +128,22 @@ jobs:
           EOF
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
-          
-          # MENYUSUN BENDERA COMPILER DENGAN FORMAT YANG BENAR, BERSIH, DAN TEPAT                    
+
+          # 3. Jalankan kompilasi dengan memaksa penonaktifan WERROR di semua lini variabel make
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
             PATH="$GITHUB_WORKSPACE/out:$PATH" \
             WERROR_CFLAGS="" \
+            WERROR_FLAGS="" \
+            CONFIG_WERROR=n \
             KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical -Wno-implicit-int" \
-            LD=ld.lld \
-            AR=llvm-ar \
-            NM=llvm-nm \
-            OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump \
-            READELF=llvm-readelf \
-            SIZE=llvm-size \
-            STRIP=llvm-strip \
+            HOSTCFLAGS="-Wno-error" \
+            HOSTCXXFLAGS="-Wno-error" \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             2>&1 | tee build.log || (echo "=== MENAMPILKAN ERROR YANG TERSEMBUNYI ===" && grep -i -B 2 -A 5 "error:" build.log && exit 2)
-
 
 
       - name: Upload kernel image

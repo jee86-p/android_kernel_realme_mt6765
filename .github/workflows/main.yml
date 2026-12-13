@@ -63,7 +63,7 @@ jobs:
             ccache-mt6765-${{ github.ref_name }}-
             ccache-mt6765-
 
-            - name: Inject KernelSU (Safe URL Method)
+      - name: Inject KernelSU (Safe URL Method)
         run: |
           echo "[+] Setting up repository string..."
           DOMAIN="github.com"

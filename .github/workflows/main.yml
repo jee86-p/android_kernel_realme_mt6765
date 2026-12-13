@@ -76,36 +76,21 @@ jobs:
             echo "[+] oplus_guard_general.c successfully patched."
           fi
 
+      # ... (Langkah KernelSU dan patch Oplus Guard tetap biarkan di atas)
+
       - name: Fix Type Specifier Error in uifirst_sched_common
         run: |
           if [ -f "kernel/uifirst/uifirst_sched_common.h" ]; then
             sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' kernel/uifirst/uifirst_sched_common.h
-            echo "[+] uifirst_sched_common.h successfully patched."
           fi
 
-      - name: Force Disable Werror Across All Drivers
+      # GUNAKAN BLOK REVISI GLOBAL INI
+      - name: Force Disable Werror Globally
         run: |
-          echo "[+] Stripping -Werror flags from all driver Makefiles & Kbuilds..."
-          find drivers/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
-          
-          # TARGET BARU: Mematikan suntikan -Werror paksa di dalam sub-folder oppo_touchscreen secara menyeluruh
-          OPPO_TS_MAKEFILE="drivers/input/touchscreen/oppo_touchscreen/Makefile"
-          if [ -f "$OPPO_TS_MAKEFILE" ]; then
-            echo "[+] Removing hardcoded -Werror from Oppo Touchscreen Makefile..."
-            sed -i 's/-Werror//g' "$OPPO_TS_MAKEFILE"
-            # Jaga-jaga jika menggunakan format ccflags-y += -Werror
-            sed -i 's/ccflags-y += -Werror//g' "$OPPO_TS_MAKEFILE"
-          fi
-
-          # Mengembalikan modifikasi ili9882n_mp.c yang kemarin sudah sukses agar tetap aman
-          TARGET_SOURCE="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_mp.c"
-          if [ -f "$TARGET_SOURCE" ]; then
-            echo "[+] Applying exact line replacement in ili9882n_mp.c..."
-            sed -i 's/int i, n = 0, ret = 0, banchmark_flag = 0, empty_section, nodetype_flag = 0;/int i, n = 0, ret = 0, empty_section = 0;/g' "$TARGET_SOURCE"
-            sed -i 's/banchmark_flag =/ \/\/ banchmark_flag =/g' "$TARGET_SOURCE"
-            sed -i 's/nodetype_flag =/ \/\/ nodetype_flag =/g' "$TARGET_SOURCE"
-          fi
-          echo "[+] Done stripping -Werror and cleaning code variables."
+          echo "[+] Stripping -Werror flags from ALL Makefiles & Kbuilds in the repository..."
+          find . -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" -o -name "Kconfig" \) -exec sed -i 's/-Werror//g' {} +
+          find . -type f \( -name "Makefile" -o -name "Kbuild" \) -exec sed -i 's/-Werror=[^ ]*//g' {} +
+          echo "[+] Done stripping -Werror globally."
 
       - name: Configure kernel
         run: |

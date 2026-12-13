@@ -145,7 +145,7 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # Mengisolasi log ke out_build.log agar browser Anda tidak crash saat membuka halaman GitHub
+          # MENYIMPAN LOG SECARA PENUH SECARA SILENT
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
@@ -165,7 +165,12 @@ jobs:
             STRIP=llvm-strip \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            > out_build.log 2>&1 || (echo "=== MENAMPILKAN 50 BARIS ERROR AKHIR ===" && tail -n 100 out_build.log && exit 2)
+            > out_build.log 2>&1 || {
+              echo "=== MENEMUKAN JALUR UTAMA KEGAGALAN LINKER ==="
+              # Menyisir 100 baris sebelum teks 'Error 2' atau mencari pesan 'undefined reference' secara spesifik
+              grep -i -C 3 -E "error:|undefined reference|ld.lld:" out_build.log | tail -n 60
+              exit 2
+            }
           
           echo "[+] Build successfully completed!"
 

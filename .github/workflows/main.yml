@@ -63,16 +63,15 @@ jobs:
             ccache-mt6765-${{ github.ref_name }}-
             ccache-mt6765-
 
-      - name: Inject KernelSU-Next (Clean Manual Method)
+      - name: Inject KernelSU-Next (legacy)
         run: |
-          echo "[+] Cloning KernelSU-Next repository..."
-          # Tautan URL resmi dan lengkap untuk mengunduh kode KernelSU-Next
-          git clone --depth=1 https://github.com drivers/kernelsu
-          
+          # Menggunakan cabang 'main' atau bawaan skrip agar terhindar dari kegagalan pencarian git branch 'next'
+          curl -LSs "https://githubusercontent.com" | bash -s main
+
           echo "[+] Modifying drivers Makefile and Kconfig..."
           echo "obj-\$(CONFIG_KSU) += kernelsu/kernel/" >> drivers/Makefile
           sed -i '/endmenu/i\source "drivers/kernelsu/kernel/Kconfig"' drivers/Kconfig
-          echo "[+] KernelSU-Next successfully injected."
+          echo "[+] Official KernelSU successfully injected."
 
       - name: Fix Strict Prototype Error in Oplus Guard
         run: |

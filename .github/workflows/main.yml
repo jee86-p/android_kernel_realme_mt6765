@@ -38,9 +38,7 @@ jobs:
           REPO="platform/prebuilts/clang/host/linux-x86"
           
           # Mengunduh Clang 12 resmi Google GSI yang sesuai untuk Android 11 MediaTek
-          git clone --depth=1 -b android11-gsi "${HOST}/${REPO}" clang-repo
-          mv clang-repo/clang-r416183b ../clang
-          rm -rf clang-repo
+          git clone --depth=1 https://gitlabhost.argos-navy.ru/rockchip/rongpin/rk3588_android12.git clang
           
           cd "$GITHUB_WORKSPACE/clang/bin"
           for tool in llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip ld.lld; do

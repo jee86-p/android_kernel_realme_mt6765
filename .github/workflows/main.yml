@@ -103,14 +103,25 @@ jobs:
           echo "[+] Stripping -Werror flags safely from drivers and kernel subfolders..."
           find drivers/ kernel/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
           
-          TARGET_SOURCE="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_mp.c"
-          if [ -f "$TARGET_SOURCE" ]; then
-            echo "[+] Applying exact line replacement in ili9882n_mp.c..."
-            sed -i 's/int i, n = 0, ret = 0, banchmark_flag = 0, empty_section, nodetype_flag = 0;/int i, n = 0, ret = 0, empty_section = 0;/g' "$TARGET_SOURCE"
+          # 1. Menjinakkan file ili9882n_mp.c (Sudah Sukses)
+          TARGET_MP="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_mp.c"
+          if [ -f "$TARGET_MP" ]; then
+            echo "[+] Patching ili9882n_mp.c..."
+            sed -i 's/int i, n = 0, ret = 0, banchmark_flag = 0, empty_section, nodetype_flag = 0;/int i, n = 0, ret = 0, empty_section = 0;/g' "$TARGET_MP"
             sed -i 's/banchmark_flag =/ \/\/ banchmark_flag =/g' "$TARGET_SOURCE"
             sed -i 's/nodetype_flag =/ \/\/ nodetype_flag =/g' "$TARGET_SOURCE"
-            echo "[+] ili9882n_mp.c successfully patched."
           fi
+
+          # 2. HACK BARU: Menjinakkan variabel ges_area_section di ili9882n_fw.c
+          TARGET_FW="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_fw.c"
+          if [ -f "$TARGET_FW" ]; then
+            echo "[+] Patching un-used variables in ili9882n_fw.c..."
+            # Memotong rujukan pengisian nilai variabel tak terpakai agar tidak dideteksi Clang 18
+            sed -i 's/ges_area_section =/ \/\/ ges_area_section =/g' "$TARGET_FW"
+            sed -i 's/u32 ges_area_section = 0,/u32 /g' "$TARGET_FW"
+            echo "[+] ili9882n_fw.c successfully cleaned up."
+          fi
+          echo "[+] Done cleaning code variables."
 
       - name: Configure kernel
         run: |

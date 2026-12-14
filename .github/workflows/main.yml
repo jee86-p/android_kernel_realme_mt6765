@@ -37,8 +37,39 @@ jobs:
           HOST="https://android.googlesource.com"
           REPO="platform/prebuilts/clang/host/linux-x86"
           
-          # Mengunduh Clang 12 resmi Google GSI yang sesuai untuk Android 11 MediaTek
-          git clone --depth=1 https://gitlabhost.argos-navy.ru/rockchip/rongpin/rk3588_android12.git clang
+          SUB="android"
+DOM="googlesource.com"
+AOSP="https://${SUB}.${DOM}"
+GCC_BASE="platform/prebuilts/gcc/linux-x86"
+CLANG_TAR="platform/prebuilts/clang/host/linux-x86/+archive/3857008389202edac32d57008bb8c99d2c957f9d/clang-r383902.tar.gz"
+
+# Meningkatkan ukuran buffer Git untuk menangani koneksi tidak stabil
+git config --global http.postBuffer 524288000
+git config --global http.lowSpeedLimit 0
+git config --global http.lowSpeedTime 999999
+
+# Kloning dengan opsi tambahan agar lebih ringan dan stabil
+git clone --depth=1 --single-branch -b android10-release \
+  "${AOSP}/${GCC_BASE}/aarch64/aarch64-linux-android-4.9" \
+  "$RUNNER_TEMP/aarch64-linux-android-4.9"
+
+git clone --depth=1 --single-branch -b android10-release \
+  "${AOSP}/${GCC_BASE}/arm/arm-linux-androideabi-4.9" \
+  "$RUNNER_TEMP/arm-linux-androideabi-4.9"
+
+
+curl -fsSL "${AOSP}/${CLANG_TAR}" -o "$RUNNER_TEMP/clang-r383902.tar.gz"
+mkdir -p "$RUNNER_TEMP/clang"
+tar -xzf "$RUNNER_TEMP/clang-r383902.tar.gz" -C "$RUNNER_TEMP/clang"
+rm -f "$RUNNER_TEMP/clang-r383902.tar.gz"
+
+echo "$RUNNER_TEMP/clang/bin" >> "$GITHUB_PATH"
+echo "$RUNNER_TEMP/aarch64-linux-android-4.9/bin" >> "$GITHUB_PATH"
+echo "$RUNNER_TEMP/arm-linux-androideabi-4.9/bin" >> "$GITHUB_PATH"
+
+sed -i -E 's/\bpython2\b ?//g; s/  +/ /g' package
+bash package
+shell: /usr/bin/bash -e {0}
           
           cd "$GITHUB_WORKSPACE/clang/bin"
           for tool in llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip ld.lld; do

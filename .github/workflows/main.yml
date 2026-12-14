@@ -32,15 +32,14 @@ jobs:
             zlib1g-dev python3 wget \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Setup AOSP Clang 18 (r522817)
+      - name: Setup AOSP Clang 12 (r416183b)
         run: |
-          HOST="https://github.com"
-          REPO="msft-mirror-aosp/platform.prebuilts.clang.host.linux-x86.git"
-          git clone --depth=1 --filter=blob:none --sparse "${HOST}/${REPO}" clang-repo
-          cd clang-repo
-          git sparse-checkout set clang-r522817
-          mv clang-r522817 ../clang
-          cd ..
+          HOST="https://googlesource.com"
+          REPO="platform/prebuilts/clang/host/linux-x86"
+          
+          # Mengunduh Clang 12 resmi Google GSI yang sesuai untuk Android 11 MediaTek
+          git clone --depth=1 -b android11-gsi "${HOST}/${REPO}" clang-repo
+          mv clang-repo/clang-r416183b ../clang
           rm -rf clang-repo
           
           cd "$GITHUB_WORKSPACE/clang/bin"
@@ -53,8 +52,6 @@ jobs:
           echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           clang --version
-
-      # ... (Langkah Checkout, Install Dependencies, dan Setup Clang di atas tetap biarkan sama)
 
       - name: Cache ccache
         uses: actions/cache@v4
@@ -84,45 +81,6 @@ jobs:
             sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           fi
 
-      - name: Fix Strict Prototype Error in Oplus Guard
-        run: |
-          if [ -f "arch/arm64/kernel/rootguard/oplus_guard_general.c" ]; then
-            sed -i 's/boot_state_exit()/boot_state_exit(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
-            sed -i 's/boot_state_init()/boot_state_init(void)/g' arch/arm64/kernel/rootguard/oplus_guard_general.c
-          fi
-
-      - name: Fix Type Specifier Error in uifirst_sched_common
-        run: |
-          if [ -f "kernel/uifirst/uifirst_sched_common.h" ]; then
-            sed -i 's/static inline is_animator_ux_task/static inline bool is_animator_ux_task/g' kernel/uifirst/uifirst_sched_common.h
-          fi
-
-      # PINDAHKAN DAN GUNAKAN BLOK PEMBERSIHAN KODE SECARA TOTAL DI SINI
-      - name: Force Disable Werror & Clean Touchscreen Variables
-        run: |
-          echo "[+] Stripping -Werror flags safely from drivers and kernel subfolders..."
-          find drivers/ kernel/ -type f \( -name "Makefile" -o -name "Kbuild" -o -name "*.mk" \) -exec sed -i 's/-Werror//g' {} +
-          
-          # 1. Menjinakkan file ili9882n_mp.c (Mengoreksi variabel internal sed)
-          TARGET_MP="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_mp.c"
-          if [ -f "$TARGET_MP" ]; then
-            echo "[+] Patching ili9882n_mp.c..."
-            sed -i 's/int i, n = 0, ret = 0, banchmark_flag = 0, empty_section, nodetype_flag = 0;/int i, n = 0, ret = 0, empty_section = 0;/g' "$TARGET_MP"
-            sed -i 's/banchmark_flag =/ \/\/ banchmark_flag =/g' "$TARGET_MP"
-            sed -i 's/nodetype_flag =/ \/\/ nodetype_flag =/g' "$TARGET_MP"
-            echo "[+] ili9882n_mp.c successfully patched."
-          fi
-
-          # 2. Menjinakkan variabel ges_area_section di ili9882n_fw.c
-          TARGET_FW="drivers/input/touchscreen/oppo_touchscreen/ilitek/ilitek9882n/ili9882n_fw.c"
-          if [ -f "$TARGET_FW" ]; then
-            echo "[+] Patching un-used variables in ili9882n_fw.c..."
-            sed -i 's/ges_area_section =/ \/\/ ges_area_section =/g' "$TARGET_FW"
-            sed -i 's/u32 ges_area_section = 0,/u32 /g' "$TARGET_FW"
-            echo "[+] ili9882n_fw.c successfully cleaned up."
-          fi
-          echo "[+] Done cleaning code variables."
-
       - name: Configure kernel
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
@@ -138,8 +96,11 @@ jobs:
         run: |
           set -o pipefail
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          
+          # Menyediakan kompatibilitas python2 jika sistem membutuhkannya
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
           
+          # Membuat mkdtimg dummy/tiruan untuk menghindari Error 127/Error 1 pada dtbo.img
           mkdir -p out
           cat << 'EOF' > out/mkdtimg
           #!/bin/sh
@@ -153,6 +114,7 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
+          # Memulai build utama dengan output log terisolasi agar browser Anda tidak lag/hang
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
@@ -161,7 +123,7 @@ jobs:
             WERROR_CFLAGS="" \
             WERROR_FLAGS="" \
             CONFIG_WERROR=n \
-            KCFLAGS="-Wno-error -Wno-strict-prototypes -Wno-unused-but-set-variable -Wno-implicit-function-declaration -Wno-align-mismatch -Wno-int-conversion -Wno-bitwise-instead-of-logical -Wno-implicit-int" \
+            KCFLAGS="-Wno-error" \
             LD=ld.lld \
             AR=llvm-ar \
             NM=llvm-nm \
@@ -173,7 +135,7 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             > out_build.log 2>&1 || {
-              echo "=== MENEMUKAN JALUR UTAMA KEGAGALAN LINKER ==="
+              echo "=== MENEMUKAN JALUR UTAMA KEGAGALAN KERNEL ==="
               grep -i -C 3 -E "error:|undefined reference|ld.lld:" out_build.log | tail -n 60
               exit 2
             }

@@ -34,7 +34,7 @@ jobs:
 
       - name: Setup AOSP Clang 12 (r416183b)
         run: |
-          HOST="https://googlesource.com"
+          HOST="https://android.googlesource.com"
           REPO="platform/prebuilts/clang/host/linux-x86"
           
           # Mengunduh Clang 12 resmi Google GSI yang sesuai untuk Android 11 MediaTek

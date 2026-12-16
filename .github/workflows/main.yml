@@ -32,54 +32,36 @@ jobs:
             zlib1g-dev python3 wget \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Setup AOSP Clang 12 (r416183b)
+      - name: Setup AOSP Clang & GCC 4.9
         run: |
-          HOST="https://android.googlesource.com"
-          REPO="platform/prebuilts/clang/host/linux-x86"
-          
           SUB="android"
-DOM="googlesource.com"
-AOSP="https://${SUB}.${DOM}"
-GCC_BASE="platform/prebuilts/gcc/linux-x86"
-CLANG_TAR="platform/prebuilts/clang/host/linux-x86/+archive/3857008389202edac32d57008bb8c99d2c957f9d/clang-r383902.tar.gz"
+          DOM="googlesource.com"
+          AOSP="https://${SUB}.${DOM}"
+          GCC_BASE="platform/prebuilts/gcc/linux-x86"
+          CLANG_TAR="platform/prebuilts/clang/host/linux-x86/+archive/3857008389202edac32d57008bb8c99d2c957f9d/clang-r383902.tar.gz"
 
-# Meningkatkan ukuran buffer Git untuk menangani koneksi tidak stabil
-git config --global http.postBuffer 524288000
-git config --global http.lowSpeedLimit 0
-git config --global http.lowSpeedTime 999999
+          git config --global http.postBuffer 524288000
+          git config --global http.lowSpeedLimit 0
+          git config --global http.lowSpeedTime 999999
 
-# Kloning dengan opsi tambahan agar lebih ringan dan stabil
-git clone --depth=1 --single-branch -b android10-release \
-  "${AOSP}/${GCC_BASE}/aarch64/aarch64-linux-android-4.9" \
-  "$RUNNER_TEMP/aarch64-linux-android-4.9"
+          git clone --depth=1 --single-branch -b android10-release \
+            "${AOSP}/${GCC_BASE}/aarch64/aarch64-linux-android-4.9" \
+            "$RUNNER_TEMP/aarch64-linux-android-4.9"
 
-git clone --depth=1 --single-branch -b android10-release \
-  "${AOSP}/${GCC_BASE}/arm/arm-linux-androideabi-4.9" \
-  "$RUNNER_TEMP/arm-linux-androideabi-4.9"
+          git clone --depth=1 --single-branch -b android10-release \
+            "${AOSP}/${GCC_BASE}/arm/arm-linux-androideabi-4.9" \
+            "$RUNNER_TEMP/arm-linux-androideabi-4.9"
 
+          curl -fsSL "${AOSP}/${CLANG_TAR}" -o "$RUNNER_TEMP/clang-r383902.tar.gz"
+          mkdir -p "$RUNNER_TEMP/clang"
+          tar -xzf "$RUNNER_TEMP/clang-r383902.tar.gz" -C "$RUNNER_TEMP/clang"
+          rm -f "$RUNNER_TEMP/clang-r383902.tar.gz"
 
-curl -fsSL "${AOSP}/${CLANG_TAR}" -o "$RUNNER_TEMP/clang-r383902.tar.gz"
-mkdir -p "$RUNNER_TEMP/clang"
-tar -xzf "$RUNNER_TEMP/clang-r383902.tar.gz" -C "$RUNNER_TEMP/clang"
-rm -f "$RUNNER_TEMP/clang-r383902.tar.gz"
+          echo "$RUNNER_TEMP/clang/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/aarch64-linux-android-4.9/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/arm-linux-androideabi-4.9/bin" >> "$GITHUB_PATH"
 
-echo "$RUNNER_TEMP/clang/bin" >> "$GITHUB_PATH"
-echo "$RUNNER_TEMP/aarch64-linux-android-4.9/bin" >> "$GITHUB_PATH"
-echo "$RUNNER_TEMP/arm-linux-androideabi-4.9/bin" >> "$GITHUB_PATH"
-
-sed -i -E 's/\bpython2\b ?//g; s/  +/ /g' package
-bash package
-shell: /usr/bin/bash -e {0}
-          
-          cd "$GITHUB_WORKSPACE/clang/bin"
-          for tool in llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip ld.lld; do
-            if [ ! -f "${tool##*/}" ]; then
-              ln -sf "$tool" "${tool##*/}"
-            fi
-          done
-          
-          echo "$GITHUB_WORKSPACE/clang/bin" >> "$GITHUB_PATH"
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          export PATH="$RUNNER_TEMP/clang/bin:$RUNNER_TEMP/aarch64-linux-android-4.9/bin:$RUNNER_TEMP/arm-linux-androideabi-4.9/bin:$PATH"
           clang --version
 
       - name: Cache ccache
@@ -112,7 +94,6 @@ shell: /usr/bin/bash -e {0}
 
       - name: Configure kernel
         run: |
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
             -e KSU \
             -e KPROBES \
@@ -124,12 +105,8 @@ shell: /usr/bin/bash -e {0}
       - name: Build kernel
         run: |
           set -o pipefail
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          
-          # Menyediakan kompatibilitas python2 jika sistem membutuhkannya
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
           
-          # Membuat mkdtimg dummy/tiruan untuk menghindari Error 127/Error 1 pada dtbo.img
           mkdir -p out
           cat << 'EOF' > out/mkdtimg
           #!/bin/sh
@@ -143,12 +120,10 @@ shell: /usr/bin/bash -e {0}
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          # Memulai build utama dengan output log terisolasi agar browser Anda tidak lag/hang
           make -j"$(nproc --all)" ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
-            PATH="$GITHUB_WORKSPACE/out:$PATH" \
             WERROR_CFLAGS="" \
             WERROR_FLAGS="" \
             CONFIG_WERROR=n \
@@ -161,8 +136,9 @@ shell: /usr/bin/bash -e {0}
             READELF=llvm-readelf \
             SIZE=llvm-size \
             STRIP=llvm-strip \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
             > out_build.log 2>&1 || {
               echo "=== MENEMUKAN JALUR UTAMA KEGAGALAN KERNEL ==="
               grep -i -C 3 -E "error:|undefined reference|ld.lld:" out_build.log | tail -n 60

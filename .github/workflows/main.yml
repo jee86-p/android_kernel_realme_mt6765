@@ -82,6 +82,16 @@ jobs:
           echo "[+] Cloning KernelSU repository..."
           git clone --depth=1 "https://${DOMAIN}/${USER_RE_NEXT}" drivers/kernelsu
           
+          echo "[+] Fixing linux/pgtable.h compatibility for kernel 4.14..."
+          if [ ! -f "include/linux/pgtable.h" ]; then
+            cat << 'EOF' > include/linux/pgtable.h
+          #ifndef _LINUX_PGTABLE_WRAPPER_H
+          #define _LINUX_PGTABLE_WRAPPER_H
+          #include <asm/pgtable.h>
+          #endif
+          EOF
+          fi
+
           echo "[+] Dynamically patching drivers Makefile and Kconfig..."
           sed -i '/kernelsu/d' drivers/Makefile
           if [ -d "drivers/kernelsu/kernel" ]; then

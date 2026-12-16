@@ -141,11 +141,12 @@ jobs:
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             > out_build.log 2>&1 || {
               echo "=== ERROR UTAMA KERNEL ==="
-              grep -i -C 4 -E "fatal error:|error:|undefined reference|ld.lld:|No rule to make target" out_build.log | grep -v "Broken pipe" | head -n 80
-              echo "=== 40 BARIS TERAKHIR LOG ==="
-              tail -n 40 out_build.log
+              grep -E ": (fatal )?error:|undefined reference to|ld\.lld: error:|No rule to make target" out_build.log | tail -n 50
+              echo "=== 50 BARIS TERAKHIR LOG ==="
+              tail -n 50 out_build.log
               exit 2
             }
+
           echo "[+] Build successfully completed!"
 
       - name: Upload kernel image

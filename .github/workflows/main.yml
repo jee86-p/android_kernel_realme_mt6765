@@ -80,6 +80,9 @@ jobs:
           REPO_PATH="KernelSU-Next/KernelSU-Next"
           git clone --depth=1 --single-branch -b legacy "https://${DOMAIN}/${REPO_PATH}" drivers/kernelsu
           
+          echo "[+] Patching strscpy_pad for Linux 4.14 compatibility..."
+          sed -i 's/strscpy_pad/strscpy/g' drivers/kernelsu/kernel/compat/kernel_compat.h
+
           echo "[+] Dynamically patching drivers Makefile and Kconfig..."
           sed -i '/kernelsu/d' drivers/Makefile
           if [ -d "drivers/kernelsu/kernel" ]; then
@@ -146,16 +149,41 @@ jobs:
               tail -n 50 out_build.log
               exit 2
             }
-
           echo "[+] Build successfully completed!"
 
-      - name: Upload kernel image
+      - name: Package AnyKernel3 Zip
+        if: success()
+        run: |
+          git clone --depth=1 https://github.com AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+          sed -i 's/do.systemless=1/do.systemless=0/g' AnyKernel3/anykernel.sh
+          sed -i 's/patch_vbmeta_flag=auto/patch_vbmeta_flag=0/g' AnyKernel3/anykernel.sh
+          sed -i 's!BLOCK=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;!BLOCK=auto;!g' AnyKernel3/anykernel.sh
+          sed -i 's/IS_SLOT_DEVICE=0;/IS_SLOT_DEVICE=auto;/g' AnyKernel3/anykernel.sh
+
+          if [ -f "out/arch/arm64/boot/Image.gz-dtb" ]; then
+            cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          elif [ -f "out/arch/arm64/boot/Image.gz" ]; then
+            cp out/arch/arm64/boot/Image.gz AnyKernel3/
+          else
+            cp out/arch/arm64/boot/Image AnyKernel3/
+          fi
+
+          find out/arch/arm64/boot/dts -name "*.dtb" -exec cat {} + > AnyKernel3/dtb 2>/dev/null || true
+          [ ! -s AnyKernel3/dtb ] && rm -f AnyKernel3/dtb
+
+          cd AnyKernel3
+          zip -r9 "../Realme-mt6765-KSUN-$(date +%Y%m%d-%H%M).zip" ./*
+
+      - name: Upload kernel artifacts
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: mt6765-ksun-image
+          name: mt6765-ksun-flashable
           path: |
+            Realme-mt6765-KSUN-*.zip
             out/arch/arm64/boot/Image.gz-dtb
             out/arch/arm64/boot/Image.gz
-            out/arch/arm64/boot/Image
           if-no-files-found: warn

@@ -73,25 +73,13 @@ jobs:
             ccache-mt6765-${{ github.ref_name }}-
             ccache-mt6765-
 
-      - name: Inject KernelSU (Safe URL Method)
+      - name: Inject KernelSU-Next (Legacy Branch)
         run: |
-          echo "[+] Setting up repository string..."
+          echo "[+] Cloning KernelSU-Next (legacy branch for 4.14 non-GKI)..."
           DOMAIN="github.com"
-          USER_RE_NEXT="rifsxd/KernelSU-Next"
+          REPO_PATH="KernelSU-Next/KernelSU-Next"
+          git clone --depth=1 --single-branch -b legacy "https://${DOMAIN}/${REPO_PATH}" drivers/kernelsu
           
-          echo "[+] Cloning KernelSU repository..."
-          git clone --depth=1 "https://${DOMAIN}/${USER_RE_NEXT}" drivers/kernelsu
-          
-          echo "[+] Fixing linux/pgtable.h compatibility for kernel 4.14..."
-          if [ ! -f "include/linux/pgtable.h" ]; then
-            cat << 'EOF' > include/linux/pgtable.h
-          #ifndef _LINUX_PGTABLE_WRAPPER_H
-          #define _LINUX_PGTABLE_WRAPPER_H
-          #include <asm/pgtable.h>
-          #endif
-          EOF
-          fi
-
           echo "[+] Dynamically patching drivers Makefile and Kconfig..."
           sed -i '/kernelsu/d' drivers/Makefile
           if [ -d "drivers/kernelsu/kernel" ]; then
@@ -107,6 +95,8 @@ jobs:
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
             -e KSU \
             -e KPROBES \
+            -e KPROBE_EVENTS \
+            -e KSU_KPROBE_HOOKS \
             -d KSU_ALLOWLIST_WORKAROUND
           mkdir -p out
           make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
@@ -148,7 +138,7 @@ jobs:
             STRIP=llvm-strip \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-android- \
-            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             > out_build.log 2>&1 || {
               echo "=== MENEMUKAN JALUR UTAMA KEGAGALAN KERNEL ==="
               grep -i -C 3 -E "error:|undefined reference|ld.lld:" out_build.log | tail -n 60

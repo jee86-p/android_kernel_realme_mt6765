@@ -120,7 +120,7 @@ jobs:
           chmod +x out/mkdtimg
           export PATH="$GITHUB_WORKSPACE/out:$PATH"
 
-          make -j"$(nproc --all)" ARCH="$ARCH" O=out \
+          make -j4 ARCH="$ARCH" O=out \
             CC="ccache clang" \
             HOSTCC="ccache clang" \
             HOSTCXX="ccache clang++" \
@@ -140,8 +140,10 @@ jobs:
             CROSS_COMPILE=aarch64-linux-android- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             > out_build.log 2>&1 || {
-              echo "=== MENEMUKAN JALUR UTAMA KEGAGALAN KERNEL ==="
-              grep -i -C 3 -E "error:|undefined reference|ld.lld:" out_build.log | tail -n 60
+              echo "=== ERROR UTAMA KERNEL ==="
+              grep -i -C 4 -E "fatal error:|error:|undefined reference|ld.lld:|No rule to make target" out_build.log | grep -v "Broken pipe" | head -n 80
+              echo "=== 40 BARIS TERAKHIR LOG ==="
+              tail -n 40 out_build.log
               exit 2
             }
           echo "[+] Build successfully completed!"

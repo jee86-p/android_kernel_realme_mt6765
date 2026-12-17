@@ -154,9 +154,7 @@ jobs:
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             > out_build.log 2>&1 || {
               echo "=== ERROR UTAMA KERNEL ==="
-              grep -E ": (fatal )?error:|undefined reference to|ld\.lld: error:|No rule to make target" out_build.log | tail -n 50
-              echo "=== 50 BARIS TERAKHIR LOG ==="
-              tail -n 50 out_build.log
+              grep -C 5 -E ": (fatal )?error:|undefined reference to|ld\.lld: error:|No rule to make target" out_build.log | tail -n 60
               exit 2
             }
           echo "[+] Build successfully completed!"

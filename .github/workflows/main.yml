@@ -73,13 +73,13 @@ jobs:
             ccache-mt6765-${{ github.ref_name }}-
             ccache-mt6765-
 
-      - name: Inject KernelSU-Next (Legacy Branch)
+      - name: Inject KernelSU-Next & 4.19 Compatibility
         run: |
-          echo "[+] Cloning KernelSU-Next (legacy branch for 4.14 non-GKI)..."
+          echo "[+] Cloning KernelSU-Next (legacy branch for 4.19 non-GKI)..."
           DOMAIN="github.com"
           REPO_PATH="KernelSU-Next/KernelSU-Next"
           git clone --depth=1 --single-branch -b legacy "https://${DOMAIN}/${REPO_PATH}" drivers/kernelsu
-          
+
           echo "[+] Adding strscpy_pad alias to kernel string.h..."
           if ! grep -q "strscpy_pad" include/linux/string.h; then
             echo "#define strscpy_pad strscpy" >> include/linux/string.h
@@ -95,12 +95,12 @@ jobs:
             sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           fi
 
-      - name: Configure kernel
+      - name: Configure kernel & Fix Wi-Fi EMI
         run: |
-          echo "[+] Patching MediaTek WLAN gen4m symbols..."
+          echo "[+] Patching MediaTek WLAN gen4m with valid EMI memory symbols..."
           GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
           if [ -f "$GL_INIT" ]; then
-            sed -i '1i #include <linux/types.h>\nphys_addr_t gConEmiPhyBaseFinal = 0;\nunsigned long long gConEmiSizeFinal = 0;\nstatic inline void kalSetEmiMpuProtection(phys_addr_t a, bool b) {}' "$GL_INIT"
+            sed -i '1i #include <linux/types.h>\nextern phys_addr_t gConEmiPhyBase;\nextern unsigned long long gConEmiSize;\n#define gConEmiPhyBaseFinal gConEmiPhyBase\n#define gConEmiSizeFinal gConEmiSize\nstatic inline void kalSetEmiMpuProtection(phys_addr_t a, bool b) {}' "$GL_INIT"
           fi
 
           AXI_C="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/hif/axi/axi.c"
@@ -113,12 +113,16 @@ jobs:
             sed -i 's/\bis_world_regdom\b/mtk_is_world_regdom/g' "$GL_CFG"
           fi
 
+          echo "[+] Enabling KernelSU-Next, Kprobes, and OverlayFS configs..."
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
             -e KSU \
+            -e KSU_DEBUG \
             -e KPROBES \
             -e KPROBE_EVENTS \
             -e KSU_KPROBE_HOOKS \
+            -e OVERLAY_FS \
             -d KSU_ALLOWLIST_WORKAROUND
+
           mkdir -p out
           make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
           make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
@@ -127,7 +131,7 @@ jobs:
         run: |
           set -o pipefail
           sudo ln -sf /usr/bin/python3 /usr/bin/python2
-          
+
           mkdir -p out
           cat << 'EOF' > out/mkdtimg
           #!/bin/sh
@@ -170,7 +174,7 @@ jobs:
       - name: Package AnyKernel3 Zip
         if: success()
         run: |
-          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          git clone --depth=1 https://github.com AnyKernel3
           rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
 
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh

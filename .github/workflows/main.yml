@@ -110,7 +110,7 @@ jobs:
 
           GL_CFG="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_cfg80211.c"
           if [ -f "$GL_CFG" ]; then
-            sed -i -E 's/^(bool|int)\s+is_world_regdom\b/static \1 is_world_regdom/' "$GL_CFG"
+            sed -i 's/\bis_world_regdom\b/mtk_is_world_regdom/g' "$GL_CFG"
           fi
 
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \

@@ -100,9 +100,9 @@ jobs:
           echo "[+] Patching MediaTek WLAN gen4m gl_init.c undeclared EMI symbols..."
           GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
           if [ -f "$GL_INIT" ]; then
-            sed -i 's/gConEmiPhyBaseFinal/gConEmiPhyBase/g' "$GL_INIT"
-            sed -i 's/gConEmiSizeFinal/gConEmiSize/g' "$GL_INIT"
-            sed -i 's/kalSetEmiMpuProtection(/\/\/ kalSetEmiMpuProtection(/g' "$GL_INIT"
+            sed -i 's/.*gConEmiPhyBaseFinal.*/\/\/ &/g' "$GL_INIT"
+            sed -i 's/.*gConEmiSizeFinal.*/\/\/ &/g' "$GL_INIT"
+            sed -i 's/.*kalSetEmiMpuProtection.*/\/\/ &/g' "$GL_INIT"
           fi
 
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
@@ -114,7 +114,7 @@ jobs:
           mkdir -p out
           make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"
           make O=out ARCH="$ARCH" CC="ccache clang" olddefconfig
- 
+
       - name: Build kernel
         run: |
           set -o pipefail

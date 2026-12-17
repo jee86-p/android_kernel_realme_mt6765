@@ -97,10 +97,15 @@ jobs:
           
       - name: Configure kernel
         run: |
-          echo "[+] Patching MediaTek WLAN gen4m gl_init.c undeclared EMI symbols..."
+          echo "[+] Patching MediaTek WLAN gen4m undeclared EMI symbols..."
           GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
           if [ -f "$GL_INIT" ]; then
             sed -i '1i #include <linux/types.h>\nphys_addr_t gConEmiPhyBaseFinal = 0;\nunsigned long long gConEmiSizeFinal = 0;\nstatic inline void kalSetEmiMpuProtection(phys_addr_t a, bool b) {}' "$GL_INIT"
+          fi
+
+          AXI_C="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/hif/axi/axi.c"
+          if [ -f "$AXI_C" ]; then
+            sed -i '1i #include <linux/types.h>\nstatic inline void kalSetDrvEmiMpuProtection(phys_addr_t a, unsigned int b, unsigned int c) {}' "$AXI_C"
           fi
 
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \

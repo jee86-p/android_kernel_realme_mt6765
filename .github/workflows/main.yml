@@ -100,9 +100,7 @@ jobs:
           echo "[+] Patching MediaTek WLAN gen4m gl_init.c undeclared EMI symbols..."
           GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
           if [ -f "$GL_INIT" ]; then
-            sed -i 's/.*gConEmiPhyBaseFinal.*/\/\/ &/g' "$GL_INIT"
-            sed -i 's/.*gConEmiSizeFinal.*/\/\/ &/g' "$GL_INIT"
-            sed -i 's/.*kalSetEmiMpuProtection.*/\/\/ &/g' "$GL_INIT"
+            sed -i '1i phys_addr_t gConEmiPhyBaseFinal = 0;\nunsigned long long gConEmiSizeFinal = 0;\nstatic inline void kalSetEmiMpuProtection(phys_addr_t a, unsigned long long b, bool c) {}' "$GL_INIT"
           fi
 
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \

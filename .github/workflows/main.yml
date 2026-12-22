@@ -215,7 +215,7 @@ jobs:
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
           sed -i 's/do.systemless=1/do.systemless=0/g' AnyKernel3/anykernel.sh
           sed -i 's/patch_vbmeta_flag=auto/patch_vbmeta_flag=0/g' AnyKernel3/anykernel.sh
-          sed -i 's!BLOCK=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;!BLOCK=auto;!g' AnyKernel3/anykernel.sh
+          sed -i 's!BLOCK=/dev/block/by-name/boot;!BLOCK=auto;!g' AnyKernel3/anykernel.sh
           sed -i 's/IS_SLOT_DEVICE=0;/IS_SLOT_DEVICE=auto;/g' AnyKernel3/anykernel.sh
 
           if [ -f "out/arch/arm64/boot/Image.gz-dtb" ]; then

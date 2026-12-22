@@ -119,12 +119,10 @@ jobs:
                '#ifdef CONFIG_KSU\n\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);\n#endif\n\tif (mode & ~S_IRWXO)')
           ])
 
-          # 3. fs/read_write.c (C90: setelah ssize_t ret;)
+          # 3. fs/read_write.c (Target spesifik di dalam vfs_read setelah ssize_t ret;)
           patch_file('fs/read_write.c', [
-              ('ssize_t vfs_read(',
-               '#ifdef CONFIG_KSU\nextern bool ksu_vfs_read_hook __read_mostly;\nextern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, size_t *count_ptr, loff_t **pos);\n#endif\nssize_t vfs_read('),
-              ('ssize_t ret;\n',
-               'ssize_t ret;\n#ifdef CONFIG_KSU\n\tif (unlikely(ksu_vfs_read_hook))\n\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);\n#endif\n')
+              ('ssize_t vfs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)\n{\n\tssize_t ret;',
+               '#ifdef CONFIG_KSU\nextern bool ksu_vfs_read_hook __read_mostly;\nextern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, size_t *count_ptr, loff_t **pos);\n#endif\nssize_t vfs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)\n{\n\tssize_t ret;\n#ifdef CONFIG_KSU\n\tif (unlikely(ksu_vfs_read_hook))\n\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);\n#endif')
           ])
 
           # 4. fs/stat.c
@@ -143,20 +141,18 @@ jobs:
                '#ifdef CONFIG_KSU\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(&type, &code, &value);\n#endif\n\tint disposition = input_get_disposition(dev, type, code, &value);')
           ])
 
-          # 6. kernel/reboot.c (C90: setelah struct pid_namespace *pid_ns)
+          # 6. kernel/reboot.c (C90: setelah seluruh deklarasi variabel lokal, termasuk char buffer[256];)
           patch_file('kernel/reboot.c', [
               ('SYSCALL_DEFINE4(reboot,',
                '#ifdef CONFIG_KSU\nextern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);\n#endif\nSYSCALL_DEFINE4(reboot,'),
-              ('struct pid_namespace *pid_ns = task_active_pid_ns(current);\n',
-               'struct pid_namespace *pid_ns = task_active_pid_ns(current);\n#ifdef CONFIG_KSU\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n')
+              ('char buffer[256];\n',
+               'char buffer[256];\n#ifdef CONFIG_KSU\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n')
           ])
 
-          # 7. security/selinux/hooks.c (Deklarasi sebelum definisi fungsi)
+          # 7. security/selinux/hooks.c (Target langsung di atas pemanggilan if (new_tsec->sid == old_tsec->sid))
           patch_file('security/selinux/hooks.c', [
-              ('static int selinux_bprm_set_creds(struct linux_binprm *bprm)',
-               '#ifdef CONFIG_KSU\nextern bool is_ksu_transition(const struct task_security_struct *old_tsec, const struct task_security_struct *new_tsec);\n#endif\nstatic int selinux_bprm_set_creds(struct linux_binprm *bprm)'),
               ('if (new_tsec->sid == old_tsec->sid)',
-               '#ifdef CONFIG_KSU\n\tif (is_ksu_transition(old_tsec, new_tsec))\n\t\treturn 0;\n#endif\n\tif (new_tsec->sid == old_tsec->sid)')
+               '#ifdef CONFIG_KSU\n\t{\n\t\textern bool is_ksu_transition(const struct task_security_struct *old_tsec, const struct task_security_struct *new_tsec);\n\t\tif (is_ksu_transition(old_tsec, new_tsec))\n\t\t\treturn 0;\n\t}\n#endif\n\tif (new_tsec->sid == old_tsec->sid)')
           ])
           EOF
 

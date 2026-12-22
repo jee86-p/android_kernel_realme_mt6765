@@ -73,31 +73,65 @@ jobs:
             ccache-mt6765-${{ github.ref_name }}-
             ccache-mt6765-
 
-      - name: Inject KernelSU-Next & 4.19 Compatibility
+            
+      - name: Inject KernelSU-Next & Complete 4.19 Manual Hooks
         run: |
-          echo "[+] Cloning KernelSU-Next (legacy branch for 4.19 non-GKI)..."
-          DOMAIN="github.com"
-          REPO_PATH="KernelSU-Next/KernelSU-Next"
-          git clone --depth=1 --single-branch -b legacy "https://${DOMAIN}/${REPO_PATH}" drivers/kernelsu
+          echo "[+] Cloning KernelSU-Next (legacy branch)..."
+          git clone --depth=1 --single-branch -b legacy https://github.com/KernelSU-Next/KernelSU-Next drivers/kernelsu
 
-          echo "[+] Adding strscpy_pad alias to kernel string.h..."
           if ! grep -q "strscpy_pad" include/linux/string.h; then
-            echo "#define strscpy_pad strscpy" >> include/linux/string.h
+            sed -i '$i #define strscpy_pad strscpy' include/linux/string.h
           fi
 
-          echo "[+] Dynamically patching drivers Makefile and Kconfig..."
           sed -i '/kernelsu/d' drivers/Makefile
           if [ -d "drivers/kernelsu/kernel" ]; then
             echo "obj-\$(CONFIG_KSU) += kernelsu/kernel/" >> drivers/Makefile
             sed -i '/endmenu/i\source "drivers/kernelsu/kernel/Kconfig"' drivers/Kconfig
           elif [ -f "drivers/kernelsu/Kconfig" ]; then
-            echo "obj-\$(CONFIG_KSU) += kernelsu/" >> drivers/Makefile
+          echo "obj-\$(CONFIG_KSU) += kernelsu/" >> drivers/Makefile
             sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           fi
 
-      - name: Configure kernel & Fix Wi-Fi EMI
+          echo "[+] Applying Manual Hooks (exec, open, read_write, stat, input, reboot, selinux)..."
+          # 1. fs/exec.c
+          sed -i '/int do_execveat_common(/i #ifdef CONFIG_KSU\nextern bool ksu_execveat_hook __read_mostly;\nextern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\nextern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags);\n#endif' fs/exec.c
+          sed -i '/return __do_execve_file(fd, filename, argv, envp, flags, NULL);/i #ifdef CONFIG_KSU\n\tif (unlikely(ksu_execveat_hook))\n\t\tksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);\n\telse\n\t\tksu_handle_execveat_sucompat(&fd, &filename, &argv, &envp, &flags);\n#endif' fs/exec.c
+
+          # 2. fs/open.c
+          sed -i '/long do_faccessat(/i #ifdef CONFIG_KSU\nextern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);\n#endif' fs/open.c
+          sed -i '/if (mode & ~S_IRWXO)/i #ifdef CONFIG_KSU\n\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);\n#endif' fs/open.c
+
+          # 3. fs/read_write.c
+          sed -i '/ssize_t vfs_read(/i #ifdef CONFIG_KSU\nextern bool ksu_vfs_read_hook __read_mostly;\nextern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, size_t *count_ptr, loff_t **pos);\n#endif' fs/read_write.c
+          sed -i '/ssize_t vfs_read(/,/^{/ { /^{/a #ifdef CONFIG_KSU\n\tif (unlikely(ksu_vfs_read_hook))\n\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);\n#endif
+          }' fs/read_write.c
+
+          # 4. fs/stat.c
+          sed -i '/int vfs_statx(/i #ifdef CONFIG_KSU\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\n#endif' fs/stat.c
+          sed -i '/int error = -EINVAL;/a #ifdef CONFIG_KSU\n\tksu_handle_stat(&dfd, &filename, &flags);\n#endif' fs/stat.c
+
+          # 5. drivers/input/input.c
+          sed -i '/static void input_handle_event(/i #ifdef CONFIG_KSU\nextern bool ksu_input_hook __read_mostly;\nextern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value);\n#endif' drivers/input/input.c
+          sed -i '/int disposition = input_get_disposition(dev, type, code, &value);/i #ifdef CONFIG_KSU\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(&type, &code, &value);\n#endif' drivers/input/input.c
+
+          # 6. kernel/reboot.c (Wajib untuk KSUN v3.2.0+)
+          sed -i '/SYSCALL_DEFINE4(reboot,/i #ifdef CONFIG_KSU\nextern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);\n#endif' kernel/reboot.c
+          sed -i '/SYSCALL_DEFINE4(reboot,/,/^{/ { /^{/a #ifdef CONFIG_KSU\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif
+          }' kernel/reboot.c
+
+          # 7. security/selinux/hooks.c (Wajib untuk transisi domain root di kernel 4.19)
+          sed -i '/static int selinux_bprm_set_creds(/i #ifdef CONFIG_KSU\nextern bool is_ksu_transition(const struct task_security_struct *old_tsec, const struct task_security_struct *new_tsec);\n#endif' security/selinux/hooks.c
+          sed -i '/if (new_tsec->sid == old_tsec->sid)/i #ifdef CONFIG_KSU\n\tif (is_ksu_transition(old_tsec, new_tsec))\n\t\treturn 0;\n#endif' security/selinux/hooks.c
+
+
+      - name: Configure kernel & Fix Wi-Fi + RootGuard
         run: |
-          echo "[+] Patching MediaTek WLAN gen4m with valid EMI memory symbols..."
+          # Export symbol EMI dari connectivity common jika belum di-export
+          CONSYS_HW=$(find drivers/misc/mediatek/connectivity/common -name "mtk_wcn_consys_hw.c" | head -n 1)
+          if [ -n "$CONSYS_HW" ] && ! grep -q "EXPORT_SYMBOL(gConEmiPhyBase)" "$CONSYS_HW"; then
+            echo -e "\nEXPORT_SYMBOL(gConEmiPhyBase);\nEXPORT_SYMBOL(gConEmiSize);" >> "$CONSYS_HW"
+          fi
+
           GL_INIT="drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_init.c"
           if [ -f "$GL_INIT" ]; then
             sed -i '1i #include <linux/types.h>\nextern phys_addr_t gConEmiPhyBase;\nextern unsigned long long gConEmiSize;\n#define gConEmiPhyBaseFinal gConEmiPhyBase\n#define gConEmiSizeFinal gConEmiSize\nstatic inline void kalSetEmiMpuProtection(phys_addr_t a, bool b) {}' "$GL_INIT"
@@ -113,15 +147,16 @@ jobs:
             sed -i 's/\bis_world_regdom\b/mtk_is_world_regdom/g' "$GL_CFG"
           fi
 
-          echo "[+] Enabling KernelSU-Next, Kprobes, and OverlayFS configs..."
           ./scripts/config --file "arch/arm64/configs/${DEFCONFIG}" \
             -e KSU \
             -e KSU_DEBUG \
-            -e KPROBES \
-            -e KPROBE_EVENTS \
-            -e KSU_KPROBE_HOOKS \
+            -d KSU_KPROBE_HOOKS \
+            -d KPROBES \
             -e OVERLAY_FS \
-            -d KSU_ALLOWLIST_WORKAROUND
+            -d OPLUS_ROOT_CHECK \
+            -d RKP \
+            -y MTK_COMBO_WIFI \
+            -y MEDIATEK_WLAN_GEN4M
 
           mkdir -p out
           make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"

@@ -76,8 +76,9 @@ jobs:
       - name: Inject KernelSU-Next & Complete 4.19 Manual Hooks
         run: |
           echo "[+] Cloning KernelSU-Next (legacy branch)..."
-          git clone --depth=1 --single-branch -b legacy https://github.com drivers/kernelsu
-
+          DOMAIN="github.com"
+          REPO_PATH="KernelSU-Next/KernelSU-Next"
+          git clone --depth=1 --single-branch -b legacy "https://${DOMAIN}/${REPO_PATH}" drivers/kernelsu
           if ! grep -q "strscpy_pad" include/linux/string.h; then
             sed -i '$i #define strscpy_pad strscpy' include/linux/string.h
           fi

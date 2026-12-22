@@ -155,8 +155,9 @@ jobs:
             -e OVERLAY_FS \
             -d OPLUS_ROOT_CHECK \
             -d RKP \
-            -y MTK_COMBO_WIFI \
-            -y MEDIATEK_WLAN_GEN4M
+            -e MTK_COMBO_WIFI \
+            -e MEDIATEK_WLAN_GEN4M
+
 
           mkdir -p out
           make O=out ARCH="$ARCH" CC="ccache clang" "$DEFCONFIG"

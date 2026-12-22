@@ -133,12 +133,12 @@ jobs:
                'unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;\n#ifdef CONFIG_KSU\n\tksu_handle_stat(&dfd, &filename, &flags);\n#endif\n')
           ])
 
-          # 5. drivers/input/input.c
+          # 5. drivers/input/input.c (C90: setelah int disposition)
           patch_file('drivers/input/input.c', [
               ('static void input_handle_event(',
                '#ifdef CONFIG_KSU\nextern bool ksu_input_hook __read_mostly;\nextern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value);\n#endif\nstatic void input_handle_event('),
               ('int disposition = input_get_disposition(dev, type, code, &value);',
-               '#ifdef CONFIG_KSU\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(&type, &code, &value);\n#endif\n\tint disposition = input_get_disposition(dev, type, code, &value);')
+               'int disposition = input_get_disposition(dev, type, code, &value);\n#ifdef CONFIG_KSU\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(&type, &code, &value);\n#endif')
           ])
 
           # 6. kernel/reboot.c (C90: setelah int ret = 0;)

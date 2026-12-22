@@ -125,12 +125,12 @@ jobs:
                '#ifdef CONFIG_KSU\nextern bool ksu_vfs_read_hook __read_mostly;\nextern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr, size_t *count_ptr, loff_t **pos);\n#endif\nssize_t vfs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)\n{\n\tssize_t ret;\n#ifdef CONFIG_KSU\n\tif (unlikely(ksu_vfs_read_hook))\n\t\tksu_handle_vfs_read(&file, &buf, &count, &pos);\n#endif')
           ])
 
-          # 4. fs/stat.c
+          # 4. fs/stat.c (C90: setelah unsigned int lookup_flags)
           patch_file('fs/stat.c', [
               ('int vfs_statx(',
                '#ifdef CONFIG_KSU\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\n#endif\nint vfs_statx('),
-              ('int error = -EINVAL;\n',
-               'int error = -EINVAL;\n#ifdef CONFIG_KSU\n\tksu_handle_stat(&dfd, &filename, &flags);\n#endif\n')
+              ('unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;\n',
+               'unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;\n#ifdef CONFIG_KSU\n\tksu_handle_stat(&dfd, &filename, &flags);\n#endif\n')
           ])
 
           # 5. drivers/input/input.c
@@ -141,12 +141,12 @@ jobs:
                '#ifdef CONFIG_KSU\n\tif (unlikely(ksu_input_hook))\n\t\tksu_handle_input_handle_event(&type, &code, &value);\n#endif\n\tint disposition = input_get_disposition(dev, type, code, &value);')
           ])
 
-          # 6. kernel/reboot.c (C90: setelah seluruh deklarasi variabel lokal, termasuk char buffer[256];)
+          # 6. kernel/reboot.c (C90: setelah int ret = 0;)
           patch_file('kernel/reboot.c', [
               ('SYSCALL_DEFINE4(reboot,',
                '#ifdef CONFIG_KSU\nextern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);\n#endif\nSYSCALL_DEFINE4(reboot,'),
-              ('char buffer[256];\n',
-               'char buffer[256];\n#ifdef CONFIG_KSU\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n')
+              ('int ret = 0;\n',
+               'int ret = 0;\n#ifdef CONFIG_KSU\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n')
           ])
 
           # 7. security/selinux/hooks.c (Target langsung di atas pemanggilan if (new_tsec->sid == old_tsec->sid))

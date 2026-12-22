@@ -148,13 +148,8 @@ jobs:
               ('int ret = 0;\n',
                'int ret = 0;\n#ifdef CONFIG_KSU\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n')
           ])
-
-          # 7. security/selinux/hooks.c (Target langsung di atas pemanggilan if (new_tsec->sid == old_tsec->sid))
-          patch_file('security/selinux/hooks.c', [
-              ('if (new_tsec->sid == old_tsec->sid)',
-               '#ifdef CONFIG_KSU\n\t{\n\t\textern bool is_ksu_transition(const struct task_security_struct *old_tsec, const struct task_security_struct *new_tsec);\n\t\tif (is_ksu_transition(old_tsec, new_tsec))\n\t\t\treturn 0;\n\t}\n#endif\n\tif (new_tsec->sid == old_tsec->sid)')
-          ])
           EOF
+
 
       - name: Configure kernel & Fix Wi-Fi + RootGuard
         run: |
